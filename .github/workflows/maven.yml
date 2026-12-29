@@ -16,11 +16,6 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-<<<<<<< HEAD
-    - uses: actions/checkout@v4
-    - name: Set up JDK ${{ matrix.Java }}
-      uses: actions/setup-java@v5
-=======
     - uses: actions/checkout@v7
     # 读取根 pom.xml 的 properties/java.version（1.8 -> 8），缺失或无效时直接失败
     - name: Resolve JDK version
@@ -36,7 +31,6 @@ jobs:
         EOF
     - name: Set up JDK ${{ steps.jdk.outputs.version }}
       uses: actions/setup-java@v6
->>>>>>> upstream/master
       with:
         java-version: ${{ steps.jdk.outputs.version }}
         distribution: 'temurin'
