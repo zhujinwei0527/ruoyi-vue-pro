@@ -13,31 +13,34 @@ jobs:
     name: Sync latest commits from upstream repo
     runs-on: ubuntu-latest
     if: ${{ github.event.repository.fork }}
-    
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           token: ${{ secrets.SYNC_TOKEN }}
-          
+
       - name: Configure Git
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          
+
       - name: Add upstream repository and fetch
         run: |
           git remote add upstream https://github.com/YunaiV/ruoyi-vue-pro.git
           git fetch upstream master
-          
+
       - name: Merge upstream
         run: |
           # 存储当前分支的改动
-          git stash push .github/workflows/sync.yml .github/workflows/yudao-ui-admin.yml || true
+          git stash push .github/workflows/sync.yml || true
 
           # 尝试合并上游更改
           git merge upstream/master --no-edit || true
+
+          # 确保不保留上游的前端工作流文件
+          rm -f .github/workflows/yudao-ui-admin.yml
 
           # 恢复工作流文件
           git stash pop || true
@@ -45,7 +48,7 @@ jobs:
           # 添加更改并提交
           git add .
           git commit -m "Merge upstream changes while preserving workflow" || echo "No changes to commit"
-          
+
       - name: Push changes
         run: |
           git push origin master
