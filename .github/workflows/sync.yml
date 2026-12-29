@@ -33,19 +33,18 @@ jobs:
 
       - name: Merge upstream
         run: |
-          # 存储当前分支的改动
+          # 仅保留你自己的 sync.yml
           git stash push .github/workflows/sync.yml || true
 
-          # 尝试合并上游更改
-          git merge upstream/master --no-edit || true
+          # 合并上游；如果有冲突则默认采用上游版本，避免提交 <<<<<<< 标记
+          git merge upstream/master -X theirs --no-edit
 
-          # 确保不保留上游的前端工作流文件
+          # 删掉上游遗留的前端工作流
           rm -f .github/workflows/yudao-ui-admin.yml
 
-          # 恢复工作流文件
+          # 恢复你自己的 sync.yml
           git stash pop || true
 
-          # 添加更改并提交
           git add .
           git commit -m "Merge upstream changes while preserving workflow" || echo "No changes to commit"
 
