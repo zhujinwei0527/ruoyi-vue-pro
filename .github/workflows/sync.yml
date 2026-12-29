@@ -49,10 +49,3 @@ jobs:
       - name: Push changes
         run: |
           git push origin master
-
-      - name: Trigger yudao-ui-admin CI
-        if: success()
-        env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          gh workflow run yudao-ui-admin.yml --ref master
