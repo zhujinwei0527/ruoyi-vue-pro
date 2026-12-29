@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 
 
 /**
- * Crm 订单序号的 Redis DAO
+ * CRM 合同、回款序号的 Redis DAO
  *
  * @author HUIHUI
  */
@@ -25,16 +25,16 @@ public class CrmNoRedisDAO {
     public static final String CONTRACT_NO_PREFIX = "HT";
 
     /**
-     * 回款 {@link cn.iocoder.yudao.module.crm.dal.dataobject.receivable.CrmReceivablePlanDO}
+     * 回款 {@link cn.iocoder.yudao.module.crm.dal.dataobject.receivable.CrmReceivableDO}
      */
-    public static final String RECEIVABLE_PREFIX = "HK";
+    public static final String RECEIVABLE_NO_PREFIX = "HK";
 
     @Resource
     private StringRedisTemplate stringRedisTemplate;
 
     /**
      * 生成序号，使用当前日期，格式为 {PREFIX} + yyyyMMdd + 6 位自增
-     * 例如说：QTRK 202109 000001 （没有中间空格）
+     * 例如说：HT 20210901 000001 （没有中间空格）
      *
      * @param prefix 前缀
      * @return 序号

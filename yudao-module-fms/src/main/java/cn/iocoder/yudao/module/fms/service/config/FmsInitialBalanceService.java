@@ -16,12 +16,12 @@ import java.util.List;
 public interface FmsInitialBalanceService {
 
     /**
-     * 获得初始余额列表
+     * 查询初始余额列表
      *
      * 返回按科目层级展开的平铺列表，父级科目排在子级之前，父级余额由末级科目逐级汇总
      *
      * @param accountSetId 账套编号
-     * @param subjectType 科目类别
+     * @param subjectType 科目类型，为空时查询全部
      * @param userId 用户编号
      * @return 初始余额列表
      */
@@ -36,7 +36,7 @@ public interface FmsInitialBalanceService {
     void saveInitialBalance(FmsInitialBalanceSaveReqVO saveReqVO, Long userId);
 
     /**
-     * 获得试算平衡结果
+     * 查询试算平衡结果
      *
      * @param accountSetId 账套编号
      * @param userId 用户编号
@@ -52,10 +52,10 @@ public interface FmsInitialBalanceService {
      * @param userId 用户编号
      * @return 导入数量
      */
-    int importInitialBalance(Long accountSetId, List<FmsInitialBalanceExcelVO> rows, Long userId);
+    int importInitialBalanceList(Long accountSetId, List<FmsInitialBalanceExcelVO> rows, Long userId);
 
     /**
-     * 获得指定科目的初始余额数量
+     * 查询指定科目的初始余额数量
      *
      * @param accountSetId 账套编号
      * @param subjectIds 科目编号数组
@@ -64,7 +64,7 @@ public interface FmsInitialBalanceService {
     Long getInitialBalanceCountBySubjectIds(Long accountSetId, Collection<Long> subjectIds);
 
     /**
-     * 获得指定科目包含数量数据的初始余额数量
+     * 查询指定科目包含数量数据的初始余额数量
      *
      * @param accountSetId 账套编号
      * @param subjectIds 科目编号数组
@@ -73,16 +73,18 @@ public interface FmsInitialBalanceService {
     Long getInitialBalanceQuantityCountBySubjectIds(Long accountSetId, Collection<Long> subjectIds);
 
     /**
-     * 迁移科目的初始余额
+     * 把科目的初始余额改挂到目标科目
+     *
+     * 一个科目在账套内最多一条初始余额（账套加科目唯一），所以按单条处理
      *
      * @param accountSetId 账套编号
      * @param subjectId 科目编号
      * @param targetSubjectId 目标科目编号
      */
-    void updateInitialBalanceSubject(Long accountSetId, Long subjectId, Long targetSubjectId);
+    void updateInitialBalanceSubjectBySubjectId(Long accountSetId, Long subjectId, Long targetSubjectId);
 
     /**
-     * 获得引用指定辅助核算项目的初始余额数量
+     * 查询引用指定辅助核算项目的初始余额数量
      *
      * @param accountSetId 账套编号
      * @param auxiliaryItemIds 辅助核算项目编号数组
@@ -91,7 +93,7 @@ public interface FmsInitialBalanceService {
     Long getInitialBalanceCountByAuxiliaryItemIds(Long accountSetId, Collection<Long> auxiliaryItemIds);
 
     /**
-     * 获得引用指定辅助核算类别的初始余额数量
+     * 查询引用指定辅助核算类别的初始余额数量
      *
      * @param accountSetId 账套编号
      * @param auxiliaryTypeId 辅助核算类别编号

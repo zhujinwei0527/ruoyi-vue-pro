@@ -30,6 +30,30 @@ public interface IotDeviceMessageService {
     IotDeviceMessage sendDeviceMessage(IotDeviceMessage message, IotDeviceDO device);
 
     /**
+     * 发送设备消息（指定 serverId，用于上行回复等场景）
+     *
+     * @param message  消息
+     * @param device   设备
+     * @param serverId 网关 serverId
+     * @return 设备消息
+     */
+    IotDeviceMessage sendDeviceMessage(IotDeviceMessage message, IotDeviceDO device, String serverId);
+
+    /**
+     * 发送设备消息（指定事件时间）
+     *
+     * 用于 biz 派生的消息沿用源事件的时间，例如说：强制上线、网关下线联动子设备、离线检测。仅供内部调用，不对外暴露
+     *
+     * @param message   消息
+     * @param device    设备
+     * @param serverId  网关 serverId
+     * @param eventTime 事件时间，作为消息的 reportTime；为空时使用当前时间
+     * @return 设备消息
+     */
+    IotDeviceMessage sendDeviceMessage(IotDeviceMessage message, IotDeviceDO device, String serverId,
+                                       @Nullable LocalDateTime eventTime);
+
+    /**
      * 发送设备消息
      *
      * @param message 消息（“codec（编解码）字段” 部分字段）
@@ -50,7 +74,7 @@ public interface IotDeviceMessageService {
     void handleUpstreamDeviceMessage(IotDeviceMessage message, IotDeviceDO device);
 
     /**
-     * 获得设备消息分页
+     * 查询设备消息分页
      *
      * @param pageReqVO 分页查询
      * @return 设备消息分页
@@ -58,7 +82,7 @@ public interface IotDeviceMessageService {
     PageResult<IotDeviceMessageDO> getDeviceMessagePage(IotDeviceMessagePageReqVO pageReqVO);
 
     /**
-     * 获得指定 requestId 的设备消息列表
+     * 按请求编号查询设备消息列表
      *
      * @param deviceId 设备编号
      * @param requestIds requestId 列表
@@ -71,7 +95,7 @@ public interface IotDeviceMessageService {
             Boolean reply);
 
     /**
-     * 获得设备消息数量
+     * 查询设备消息数量
      *
      * @param createTime 创建时间，如果为空，则统计所有消息数量
      * @return 消息数量
@@ -79,7 +103,7 @@ public interface IotDeviceMessageService {
     Long getDeviceMessageCount(@Nullable LocalDateTime createTime);
 
     /**
-     * 获取设备消息的数据统计
+     * 查询设备消息的数据统计
      *
      * @param reqVO 统计请求
      * @return 设备消息的数据统计

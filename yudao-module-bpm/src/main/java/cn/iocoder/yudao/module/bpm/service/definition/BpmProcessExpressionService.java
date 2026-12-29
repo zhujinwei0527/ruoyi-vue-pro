@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.bpm.service.definition;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.bpm.controller.admin.definition.vo.expression.BpmProcessExpressionPageReqVO;
 import cn.iocoder.yudao.module.bpm.controller.admin.definition.vo.expression.BpmProcessExpressionSaveReqVO;
+import javax.validation.Valid;
 import cn.iocoder.yudao.module.bpm.dal.dataobject.definition.BpmProcessExpressionDO;
 
 import javax.validation.Valid;
@@ -15,7 +16,7 @@ import javax.validation.Valid;
 public interface BpmProcessExpressionService {
 
     /**
-     * 创建流程表达式
+     * 新增流程表达式
      *
      * @param createReqVO 创建信息
      * @return 编号
@@ -37,7 +38,7 @@ public interface BpmProcessExpressionService {
     void deleteProcessExpression(Long id);
 
     /**
-     * 获得流程表达式
+     * 查询流程表达式
      *
      * @param id 编号
      * @return 流程表达式
@@ -45,7 +46,7 @@ public interface BpmProcessExpressionService {
     BpmProcessExpressionDO getProcessExpression(Long id);
 
     /**
-     * 获得流程表达式分页
+     * 查询流程表达式分页
      *
      * @param pageReqVO 分页查询
      * @return 流程表达式分页

@@ -41,6 +41,15 @@ public class SmsLogServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testGetSmsLogPage() {
+        // 准备参数
+        SmsLogPageReqVO reqVO = new SmsLogPageReqVO();
+        reqVO.setChannelId(1L);
+        reqVO.setTemplateId(10L);
+        reqVO.setMobile("156");
+        reqVO.setSendStatus(SmsSendStatusEnum.INIT.getStatus());
+        reqVO.setSendTime(buildBetweenTime(2020, 11, 1, 2020, 11, 30));
+        reqVO.setReceiveStatus(SmsReceiveStatusEnum.INIT.getStatus());
+        reqVO.setReceiveTime(buildBetweenTime(2021, 11, 1, 2021, 11, 30));
         // mock 数据
         SmsLogDO dbSmsLog = randomSmsLogDO(o -> { // 等会查询到
             o.setChannelId(1L);
@@ -66,15 +75,6 @@ public class SmsLogServiceImplTest extends BaseDbUnitTest {
         smsLogMapper.insert(cloneIgnoreId(dbSmsLog, o -> o.setReceiveStatus(SmsReceiveStatusEnum.SUCCESS.getStatus())));
         // 测试 receiveTime 不匹配
         smsLogMapper.insert(cloneIgnoreId(dbSmsLog, o -> o.setReceiveTime(buildTime(2021, 12, 12))));
-        // 准备参数
-        SmsLogPageReqVO reqVO = new SmsLogPageReqVO();
-        reqVO.setChannelId(1L);
-        reqVO.setTemplateId(10L);
-        reqVO.setMobile("156");
-        reqVO.setSendStatus(SmsSendStatusEnum.INIT.getStatus());
-        reqVO.setSendTime(buildBetweenTime(2020, 11, 1, 2020, 11, 30));
-        reqVO.setReceiveStatus(SmsReceiveStatusEnum.INIT.getStatus());
-        reqVO.setReceiveTime(buildBetweenTime(2021, 11, 1, 2021, 11, 30));
 
         // 调用
         PageResult<SmsLogDO> pageResult = smsLogService.getSmsLogPage(reqVO);
@@ -95,7 +95,6 @@ public class SmsLogServiceImplTest extends BaseDbUnitTest {
                 o -> o.setType(randomEle(SmsTemplateTypeEnum.values()).getType()));
         String templateContent = randomString();
         Map<String, Object> templateParams = randomTemplateParams();
-        // mock 方法
 
         // 调用
         Long logId = smsLogService.createSmsLog(mobile, userId, userType, isSend,
@@ -169,8 +168,6 @@ public class SmsLogServiceImplTest extends BaseDbUnitTest {
         assertEquals(apiReceiveCode, dbSmsLog.getApiReceiveCode());
         assertEquals(apiReceiveMsg, dbSmsLog.getApiReceiveMsg());
     }
-
-    // ========== 随机对象 ==========
 
     @SafeVarargs
     private static SmsLogDO randomSmsLogDO(Consumer<SmsLogDO>... consumers) {

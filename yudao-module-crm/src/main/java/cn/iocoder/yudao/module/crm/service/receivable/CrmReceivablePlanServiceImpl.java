@@ -16,6 +16,7 @@ import cn.iocoder.yudao.module.crm.service.contract.CrmContractService;
 import cn.iocoder.yudao.module.crm.service.permission.CrmPermissionService;
 import cn.iocoder.yudao.module.crm.service.permission.bo.CrmPermissionCreateReqBO;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.service.impl.DiffParseFunction;
 import com.mzt.logapi.starter.annotation.LogRecord;
@@ -87,9 +88,9 @@ public class CrmReceivablePlanServiceImpl implements CrmReceivablePlanService {
     @CrmPermission(bizType = CrmBizTypeEnum.CRM_RECEIVABLE_PLAN, bizId = "#updateReqVO.id", level = CrmPermissionLevelEnum.WRITE)
     public void updateReceivablePlan(CrmReceivablePlanSaveReqVO updateReqVO) {
         updateReqVO.setOwnerUserId(null).setCustomerId(null).setContractId(null); // 防止修改这些字段
-        // 1.1 校验存在
+        // 1.1 校验关联数据是否存在
         validateRelationDataExists(updateReqVO);
-        // 1.2 校验关联数据是否存在
+        // 1.2 校验存在
         CrmReceivablePlanDO oldReceivablePlan = validateReceivablePlanExists(updateReqVO.getId());
         // 1.3 如果已经有对应的回款，则不允许编辑
         if (Objects.nonNull(oldReceivablePlan.getReceivableId())) {
@@ -109,7 +110,13 @@ public class CrmReceivablePlanServiceImpl implements CrmReceivablePlanService {
         LogRecordContext.putVariable("receivablePlan", oldReceivablePlan);
     }
 
-    private void validateRelationDataExists(CrmReceivablePlanSaveReqVO reqVO) {
+    /**
+     * 校验关联的数据都存在，并用合同的客户编号覆盖请求里的客户编号
+     *
+     * @param reqVO 新增/更新请求 VO
+     */
+    @VisibleForTesting
+    void validateRelationDataExists(CrmReceivablePlanSaveReqVO reqVO) {
         // 校验负责人存在
         if (reqVO.getOwnerUserId() != null) {
             adminUserApi.validateUser(reqVO.getOwnerUserId());
@@ -123,9 +130,9 @@ public class CrmReceivablePlanServiceImpl implements CrmReceivablePlanService {
 
     @Override
     public void updateReceivablePlanReceivableId(Long id, Long receivableId) {
-        // 校验存在
+        // 1. 校验存在
         validateReceivablePlanExists(id);
-        // 更新回款计划
+        // 2. 更新回款计划
         receivablePlanMapper.updateById(new CrmReceivablePlanDO().setId(id).setReceivableId(receivableId));
     }
 
@@ -141,13 +148,20 @@ public class CrmReceivablePlanServiceImpl implements CrmReceivablePlanService {
         // 2. 删除
         receivablePlanMapper.deleteById(id);
         // 3. 删除数据权限
-        permissionService.deletePermission(CrmBizTypeEnum.CRM_RECEIVABLE_PLAN.getType(), id);
+        permissionService.deletePermissionByBiz(CrmBizTypeEnum.CRM_RECEIVABLE_PLAN.getType(), id);
 
         // 4. 记录操作日志上下文
         LogRecordContext.putVariable("receivablePlan", receivablePlan);
     }
 
-    private CrmReceivablePlanDO validateReceivablePlanExists(Long id) {
+    /**
+     * 校验回款计划存在
+     *
+     * @param id 回款计划编号
+     * @return 回款计划
+     */
+    @VisibleForTesting
+    CrmReceivablePlanDO validateReceivablePlanExists(Long id) {
         CrmReceivablePlanDO receivablePlan = receivablePlanMapper.selectById(id);
         if (receivablePlan == null) {
             throw exception(RECEIVABLE_PLAN_NOT_EXISTS);
@@ -182,7 +196,7 @@ public class CrmReceivablePlanServiceImpl implements CrmReceivablePlanService {
 
     @Override
     public Long getReceivablePlanRemindCount(Long userId) {
-        return receivablePlanMapper.selectReceivablePlanCountByRemind(userId);
+        return receivablePlanMapper.selectCountByRemind(userId);
     }
 
 }

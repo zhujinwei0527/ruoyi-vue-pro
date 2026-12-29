@@ -13,7 +13,12 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -31,7 +36,7 @@ public class IotAlertRecordController {
     private IotAlertRecordService alertRecordService;
 
     @GetMapping("/get")
-    @Operation(summary = "获得告警记录")
+    @Operation(summary = "查询告警记录")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('iot:alert-record:query')")
     public CommonResult<IotAlertRecordRespVO> getAlertRecord(@RequestParam("id") Long id) {
@@ -40,7 +45,7 @@ public class IotAlertRecordController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得告警记录分页")
+    @Operation(summary = "查询告警记录分页")
     @PreAuthorize("@ss.hasPermission('iot:alert-record:query')")
     public CommonResult<PageResult<IotAlertRecordRespVO>> getAlertRecordPage(@Valid IotAlertRecordPageReqVO pageReqVO) {
         PageResult<IotAlertRecordDO> pageResult = alertRecordService.getAlertRecordPage(pageReqVO);

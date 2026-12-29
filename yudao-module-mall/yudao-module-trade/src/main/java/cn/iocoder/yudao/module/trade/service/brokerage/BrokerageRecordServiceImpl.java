@@ -2,7 +2,11 @@ package cn.iocoder.yudao.module.trade.service.brokerage;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
-import cn.hutool.core.util.*;
+import cn.hutool.core.util.ArrayUtil;
+import cn.hutool.core.util.BooleanUtil;
+import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.number.MoneyUtils;
@@ -33,7 +37,12 @@ import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.getMaxValue;
@@ -52,6 +61,7 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
 
     @Resource
     private BrokerageRecordMapper brokerageRecordMapper;
+
     @Resource
     private TradeConfigService tradeConfigService;
     @Resource
@@ -75,12 +85,12 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void addBrokerage(Long userId, Long brokerageUserId, BrokerageRecordBizTypeEnum bizType,
-                             List<BrokerageAddReqBO> list) {
+                             List<BrokerageAddReqBO> addReqBOs) {
         TradeConfigDO memberConfig = tradeConfigService.getTradeConfig();
         // 0 未启用分销功能
         if (memberConfig == null || !BooleanUtil.isTrue(memberConfig.getBrokerageEnabled())) {
-            log.error("[addBrokerage][增加佣金失败：brokerageEnabled 未配置，userId({}) brokerageUserId({}) bizType({}) list({})",
-                    userId, brokerageUserId, bizType, list);
+            log.error("[addBrokerage][增加佣金失败：brokerageEnabled 未配置，userId({}) brokerageUserId({}) bizType({}) list({})]",
+                    userId, brokerageUserId, bizType, addReqBOs);
             return;
         }
 
@@ -90,7 +100,7 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
             return;
         }
         // 1.2 计算一级分佣
-        addBrokerage(firstUser, list, memberConfig.getBrokerageFrozenDays(), memberConfig.getBrokerageFirstPercent(),
+        addBrokerage(firstUser, addReqBOs, memberConfig.getBrokerageFrozenDays(), memberConfig.getBrokerageFirstPercent(),
                 bizType, 1);
 
         // 2.1 获得二级推广员
@@ -102,7 +112,7 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
             return;
         }
         // 2.2 计算二级分佣
-        addBrokerage(secondUser, list, memberConfig.getBrokerageFrozenDays(), memberConfig.getBrokerageSecondPercent(),
+        addBrokerage(secondUser, addReqBOs, memberConfig.getBrokerageFrozenDays(), memberConfig.getBrokerageSecondPercent(),
                 bizType, 2);
     }
 
@@ -116,7 +126,7 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
         }
 
         records.forEach(record -> {
-            // 1. 更新佣金记录为已失效
+            // 1. 更新佣金记录为已取消
             BrokerageRecordDO updateObj = new BrokerageRecordDO().setStatus(BrokerageRecordStatusEnum.CANCEL.getStatus());
             int updateRows = brokerageRecordMapper.updateByIdAndStatus(record.getId(), record.getStatus(), updateObj);
             if (updateRows == 0) {
@@ -256,12 +266,12 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
     }
 
     @Override
-    public List<UserBrokerageSummaryRespBO> getUserBrokerageSummaryListByUserId(Collection<Long> userIds,
+    public List<UserBrokerageSummaryRespBO> getUserBrokerageSummaryListByUserIds(Collection<Long> userIds,
                                                                                 Integer bizType, Integer status) {
         if (CollUtil.isEmpty(userIds)) {
             return Collections.emptyList();
         }
-        return brokerageRecordMapper.selectCountAndSumPriceByUserIdInAndBizTypeAndStatus(userIds, bizType, status);
+        return brokerageRecordMapper.selectCountAndSumPriceByUserIdsAndBizTypeAndStatus(userIds, bizType, status);
     }
 
     @Override
@@ -272,7 +282,7 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
     }
 
     @Override
-    public PageResult<AppBrokerageUserRankByPriceRespVO> getBrokerageUserChildSummaryPageByPrice(AppBrokerageUserRankPageReqVO pageReqVO) {
+    public PageResult<AppBrokerageUserRankByPriceRespVO> getBrokerageUserRankPageByPrice(AppBrokerageUserRankPageReqVO pageReqVO) {
         IPage<AppBrokerageUserRankByPriceRespVO> pageResult = brokerageRecordMapper.selectSummaryPricePageGroupByUserId(
                 MyBatisUtils.buildPage(pageReqVO),
                 BrokerageRecordBizTypeEnum.ORDER.getType(), BrokerageRecordStatusEnum.SETTLEMENT.getStatus(),
@@ -306,7 +316,9 @@ public class BrokerageRecordServiceImpl implements BrokerageRecordService {
         }
 
         // 2. 更新佣金余额
-        boolean success = brokerageUserService.updateUserPrice(userId, brokeragePrice);
+        // 扣减时（例如说提现），要求佣金充足后原子扣减。原因是：上面的余额校验在并发时都会通过，避免多笔提现超额扣成负数
+        boolean success = brokeragePrice < 0 ? brokerageUserService.updateUserPriceDecrIfEnough(userId, brokeragePrice)
+                : brokerageUserService.updateUserPrice(userId, brokeragePrice);
         if (!success) {
             // 失败时，则抛出异常。只会出现扣减佣金时，余额不足的情况
             throw exception(BROKERAGE_WITHDRAW_USER_BALANCE_NOT_ENOUGH, MoneyUtils.fenToYuanStr(balance));

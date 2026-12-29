@@ -2,7 +2,6 @@ package cn.iocoder.yudao.module.iot.dal.dataobject.thingmodel.model.dataType;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import javax.validation.Valid;
 import javax.validation.constraints.NotEmpty;
@@ -16,13 +15,18 @@ import java.util.List;
  * @author HUIHUI
  */
 @Data
-@EqualsAndHashCode(callSuper = true)
 @JsonIgnoreProperties({"dataType"}) // 忽略子类中的 dataType 字段，从而避免重复
 public class ThingModelArrayDataSpecs extends ThingModelDataSpecs {
 
+    /**
+     * 数组元素个数
+     */
     @NotNull(message = "数组元素个数不能为空")
     private Integer size;
 
+    /**
+     * 数组元素的数据类型，取值为 struct、int、float、double 或 text
+     */
     @NotEmpty(message = "数组元素的数据类型不能为空")
     @Pattern(regexp = "^(struct|int|float|double|text)$", message = "数组元素的数据类型必须为：struct、int、float、double 或 text")
     private String childDataType;

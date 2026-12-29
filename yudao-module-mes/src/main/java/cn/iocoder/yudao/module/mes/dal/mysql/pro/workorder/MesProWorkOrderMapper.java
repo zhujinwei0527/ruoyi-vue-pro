@@ -35,10 +35,10 @@ public interface MesProWorkOrderMapper extends BaseMapperX<MesProWorkOrderDO> {
         return selectOne(MesProWorkOrderDO::getCode, code);
     }
 
-    default void updateProducedQuantity(Long id, BigDecimal incrQuantityProduced) {
+    default void updateQuantityProducedIncr(Long id, BigDecimal incrQuantityProduced) {
         update(null, new LambdaUpdateWrapper<MesProWorkOrderDO>()
                 .eq(MesProWorkOrderDO::getId, id)
-                .setSql("quantity_produced = IFNULL(quantity_produced, 0) + " + incrQuantityProduced));
+                .setIncrBy(MesProWorkOrderDO::getQuantityProduced, incrQuantityProduced));
     }
 
     default Long selectCountByVendorId(Long vendorId) {

@@ -17,6 +17,7 @@ import cn.iocoder.yudao.module.mes.service.cal.holiday.MesCalHolidayService;
 import cn.iocoder.yudao.module.mes.service.cal.plan.MesCalPlanService;
 import cn.iocoder.yudao.module.mes.service.cal.plan.MesCalPlanShiftService;
 import cn.iocoder.yudao.module.mes.service.cal.plan.MesCalPlanTeamService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,19 +65,19 @@ public class MesCalTeamShiftServiceImpl implements MesCalTeamShiftService {
     private MesCalTeamShiftMapper teamShiftMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanService planService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanShiftService planShiftService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanTeamService planTeamService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalHolidayService holidayService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalTeamService teamService;
 
     @Transactional(rollbackFor = Exception.class)
@@ -149,7 +150,8 @@ public class MesCalTeamShiftServiceImpl implements MesCalTeamShiftService {
      * 按全部排班的上班开始时刻排序，前一班的结束时刻不早于同一班组下一班的开始时刻，
      * 即上班时间重叠或首尾相接（例如夜班次日 08:00 下班后立即接 08:00 的白班），不允许生成
      */
-    private void validateTeamShiftRest(List<MesCalTeamShiftDO> records, List<MesCalPlanShiftDO> shifts) {
+    @VisibleForTesting
+    void validateTeamShiftRest(List<MesCalTeamShiftDO> records, List<MesCalPlanShiftDO> shifts) {
         // 1. 解析班次的开始、结束时间
         Map<Long, MesCalPlanShiftDO> shiftMap = convertMap(shifts, MesCalPlanShiftDO::getId);
         Map<Long, LocalTime[]> shiftTimeMap = convertMap(shifts, MesCalPlanShiftDO::getId,
@@ -362,12 +364,12 @@ public class MesCalTeamShiftServiceImpl implements MesCalTeamShiftService {
     }
 
     @Override
-    public void deleteByPlanId(Long planId) {
+    public void deleteTeamShiftByPlanId(Long planId) {
         teamShiftMapper.deleteByPlanId(planId);
     }
 
     @Override
-    public void deleteByTeamId(Long teamId) {
+    public void deleteTeamShiftByTeamId(Long teamId) {
         teamShiftMapper.deleteByTeamId(teamId);
     }
 

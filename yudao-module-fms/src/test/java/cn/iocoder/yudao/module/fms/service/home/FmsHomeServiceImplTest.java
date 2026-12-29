@@ -36,6 +36,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * {@link FmsHomeServiceImpl} 的单元测试类
+ *
+ * @author 芋道源码
+ */
 @Import(FmsHomeServiceImpl.class)
 public class FmsHomeServiceImplTest extends BaseDbUnitTest {
 
@@ -73,7 +78,6 @@ public class FmsHomeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         FmsHomeRespVO result = homeService.getHome(1L, 10L);
-
         // 断言
         assertEquals("2026-08", result.getCurrentMonth());
         assertEquals(12, result.getTrends().size());
@@ -105,7 +109,6 @@ public class FmsHomeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         FmsHomeMetricDetailRespVO result = homeService.getMetricDetail(1L, "income", 10L);
-
         // 断言
         assertEquals("income", result.getKey());
         assertEquals("收入", result.getName());
@@ -121,7 +124,7 @@ public class FmsHomeServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testGetMetricDetail_metricInvalid() {
-        // mock 数据
+        // mock 方法
         when(accountSetService.validateAccountSetReadPermission(1L, 10L))
                 .thenReturn(new FmsAccountSetDO().setInitialized(true)
                         .setStartTime(LocalDateTime.of(2026, 1, 1, 0, 0)));
@@ -134,7 +137,7 @@ public class FmsHomeServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testGetHome_notInitialized() {
-        // mock 数据
+        // mock 方法
         when(accountSetService.validateAccountSetReadPermission(1L, 10L))
                 .thenReturn(new FmsAccountSetDO().setInitialized(false));
 
@@ -169,15 +172,12 @@ public class FmsHomeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         FmsHomeMetricDetailRespVO result = homeService.getMetricDetail(1L, "profit", 10L);
-
         // 断言
         assertEquals(new BigDecimal("60.00"), result.getTrends().get(11).getAmount());
         assertEquals(1, result.getStructure().size());
         assertEquals("5001", result.getStructure().get(0).getSubjectCode());
         assertEquals(new BigDecimal("100.00"), result.getStructure().get(0).getAmount());
     }
-
-    // ========== 随机对象 ==========
 
     private List<FmsReportItemRespVO> buildIncomeStatement(String month) {
         if (!"2026-08".equals(month)) {

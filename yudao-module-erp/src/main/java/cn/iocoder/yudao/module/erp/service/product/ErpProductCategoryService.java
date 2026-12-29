@@ -1,7 +1,9 @@
 package cn.iocoder.yudao.module.erp.service.product;
 
+import cn.iocoder.yudao.module.erp.controller.admin.product.vo.category.ErpProductCategoryImportExcelVO;
 import cn.iocoder.yudao.module.erp.controller.admin.product.vo.category.ErpProductCategoryListReqVO;
 import cn.iocoder.yudao.module.erp.controller.admin.product.vo.category.ErpProductCategorySaveReqVO;
+import cn.iocoder.yudao.module.erp.controller.admin.common.vo.ErpImportRespVO;
 import cn.iocoder.yudao.module.erp.dal.dataobject.product.ErpProductCategoryDO;
 
 import javax.validation.Valid;
@@ -19,7 +21,7 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
 public interface ErpProductCategoryService {
 
     /**
-     * 创建产品分类
+     * 新增产品分类
      *
      * @param createReqVO 创建信息
      * @return 编号
@@ -41,7 +43,7 @@ public interface ErpProductCategoryService {
     void deleteProductCategory(Long id);
 
     /**
-     * 获得产品分类
+     * 查询产品分类
      *
      * @param id 编号
      * @return 产品分类
@@ -49,7 +51,7 @@ public interface ErpProductCategoryService {
     ErpProductCategoryDO getProductCategory(Long id);
 
     /**
-     * 获得产品分类列表
+     * 查询产品分类列表
      *
      * @param listReqVO 查询条件
      * @return 产品分类列表
@@ -57,7 +59,7 @@ public interface ErpProductCategoryService {
     List<ErpProductCategoryDO> getProductCategoryList(ErpProductCategoryListReqVO listReqVO);
 
     /**
-     * 获得产品分类列表
+     * 按编号查询产品分类列表
      *
      * @param ids 编号数组
      * @return 产品分类列表
@@ -65,7 +67,7 @@ public interface ErpProductCategoryService {
     List<ErpProductCategoryDO> getProductCategoryList(Collection<Long> ids);
 
     /**
-     * 获得产品分类 Map
+     * 查询指定编号的产品分类 Map
      *
      * @param ids 编号数组
      * @return 产品分类 Map
@@ -73,5 +75,30 @@ public interface ErpProductCategoryService {
     default Map<Long, ErpProductCategoryDO> getProductCategoryMap(Collection<Long> ids) {
         return convertMap(getProductCategoryList(ids), ErpProductCategoryDO::getId);
     }
+
+    /**
+     * 按编码查询产品分类
+     *
+     * @param code 分类编码
+     * @return 产品分类
+     */
+    ErpProductCategoryDO getProductCategoryByCode(String code);
+
+    /**
+     * 按名称查询产品分类列表
+     *
+     * @param name 分类名称
+     * @return 产品分类列表
+     */
+    List<ErpProductCategoryDO> getProductCategoryListByName(String name);
+
+    /**
+     * 导入产品分类
+     *
+     * @param importCategories Excel 数据
+     * @param updateSupport 是否支持更新已存在的分类
+     * @return 导入结果
+     */
+    ErpImportRespVO importProductCategoryList(List<ErpProductCategoryImportExcelVO> importCategories, boolean updateSupport);
 
 }

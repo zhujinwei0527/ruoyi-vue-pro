@@ -5,6 +5,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.wm.productreceipt.vo.detail.
 import cn.iocoder.yudao.module.mes.dal.dataobject.wm.productreceipt.MesWmProductReceiptDetailDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.productreceipt.MesWmProductReceiptDetailMapper;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseAreaService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -26,7 +27,7 @@ public class MesWmProductReceiptDetailServiceImpl implements MesWmProductReceipt
     private MesWmProductReceiptDetailMapper productReceiptDetailMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmProductReceiptService productReceiptService;
     @Resource
     private MesWmWarehouseAreaService warehouseAreaService;
@@ -72,8 +73,8 @@ public class MesWmProductReceiptDetailServiceImpl implements MesWmProductReceipt
     }
 
     @Override
-    public List<MesWmProductReceiptDetailDO> getProductReceiptDetailListByRecptId(Long receiptId) {
-        return productReceiptDetailMapper.selectListByRecptId(receiptId);
+    public List<MesWmProductReceiptDetailDO> getProductReceiptDetailListByReceiptId(Long receiptId) {
+        return productReceiptDetailMapper.selectListByReceiptId(receiptId);
     }
 
     @Override
@@ -87,11 +88,15 @@ public class MesWmProductReceiptDetailServiceImpl implements MesWmProductReceipt
     }
 
     @Override
-    public void deleteProductReceiptDetailByRecptId(Long receiptId) {
-        productReceiptDetailMapper.deleteByRecptId(receiptId);
+    public void deleteProductReceiptDetailByReceiptId(Long receiptId) {
+        productReceiptDetailMapper.deleteByReceiptId(receiptId);
     }
 
-    private MesWmProductReceiptDetailDO validateProductReceiptDetailExists(Long id) {
+    /**
+     * 校验产品收货单明细存在
+     */
+    @VisibleForTesting
+    MesWmProductReceiptDetailDO validateProductReceiptDetailExists(Long id) {
         MesWmProductReceiptDetailDO detail = productReceiptDetailMapper.selectById(id);
         if (detail == null) {
             throw exception(WM_PRODUCT_RECPT_DETAIL_NOT_EXISTS);
@@ -102,7 +107,8 @@ public class MesWmProductReceiptDetailServiceImpl implements MesWmProductReceipt
     /**
      * 校验明细保存时的关联数据
      */
-    private void validateProductReceiptDetailSaveData(MesWmProductReceiptDetailSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateProductReceiptDetailSaveData(MesWmProductReceiptDetailSaveReqVO reqVO) {
         // 校验父单据存在且为可编辑状态
         productReceiptService.validateProductReceiptEditable(reqVO.getReceiptId());
         // 校验仓库层级关系

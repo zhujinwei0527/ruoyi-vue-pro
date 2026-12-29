@@ -54,7 +54,7 @@ public class IotModbusTcpServerConfigCacheService {
             result.checkError();
             IotModbusDeviceConfigRespDTO modbusConfig = CollUtil.getFirst(result.getData());
             if (modbusConfig == null) {
-                log.warn("[loadDeviceConfig][远程获取配置失败，未找到数据, deviceId={}]", deviceId);
+                log.warn("[loadDeviceConfig][远程获取配置失败，未找到数据, deviceId({})]", deviceId);
                 return null;
             }
 
@@ -62,7 +62,7 @@ public class IotModbusTcpServerConfigCacheService {
             configCache.put(modbusConfig.getDeviceId(), modbusConfig);
             return modbusConfig;
         } catch (Exception e) {
-            log.error("[loadDeviceConfig][从远程获取配置失败, deviceId={}]", deviceId, e);
+            log.error("[loadDeviceConfig][从远程获取配置失败, deviceId({})]", deviceId, e);
             return null;
         }
     }
@@ -130,6 +130,16 @@ public class IotModbusTcpServerConfigCacheService {
         }
         // 缓存未命中，从远程 API 获取
         return loadDeviceConfig(deviceId);
+    }
+
+    /**
+     * 只从本地缓存获取设备配置（不访问远程，可以在 owner 上调用）
+     *
+     * @param deviceId 设备编号
+     * @return 设备配置；未缓存时返回 null
+     */
+    public IotModbusDeviceConfigRespDTO getCachedConfig(Long deviceId) {
+        return configCache.get(deviceId);
     }
 
     /**

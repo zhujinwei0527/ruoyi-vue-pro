@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.iot.dal.mysql.alert.IotAlertConfigMapper;
 import cn.iocoder.yudao.module.iot.enums.alert.IotAlertReceiveTypeEnum;
 import cn.iocoder.yudao.module.iot.service.rule.scene.IotSceneRuleService;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -78,13 +79,25 @@ public class IotAlertConfigServiceImpl implements IotAlertConfigService {
         alertConfigMapper.deleteById(id);
     }
 
-    private void validateAlertConfigExists(Long id) {
+    /**
+     * 校验告警配置存在
+     *
+     * @param id 告警配置编号
+     */
+    @VisibleForTesting
+    void validateAlertConfigExists(Long id) {
         if (alertConfigMapper.selectById(id) == null) {
             throw exception(ALERT_CONFIG_NOT_EXISTS);
         }
     }
 
-    private void validateReceiveTemplates(IotAlertConfigSaveReqVO reqVO) {
+    /**
+     * 校验接收方式对应的模板：选择了短信、邮件、站内信时，对应的模板编号必填
+     *
+     * @param reqVO 告警配置
+     */
+    @VisibleForTesting
+    void validateReceiveTemplates(IotAlertConfigSaveReqVO reqVO) {
         if (CollUtil.isEmpty(reqVO.getReceiveTypes())) {
             return;
         }
@@ -114,7 +127,7 @@ public class IotAlertConfigServiceImpl implements IotAlertConfigService {
 
     @Override
     public List<IotAlertConfigDO> getAlertConfigListByStatus(Integer status) {
-        return alertConfigMapper.selectListByStatus(status);
+        return status == null ? alertConfigMapper.selectList() : alertConfigMapper.selectListByStatus(status);
     }
 
     @Override

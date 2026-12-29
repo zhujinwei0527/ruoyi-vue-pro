@@ -23,6 +23,7 @@ import java.util.Map;
 
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomLongId;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.when;
 
 /**
@@ -52,18 +53,22 @@ public class PmsWorkbenchServiceImplTest extends BaseDbUnitTest {
         PmsWorkbenchPageReqVO pageReqVO = new PmsWorkbenchPageReqVO().setProjectId(projectId)
                 .setStatus(PmsWorkItemStatusTypeEnum.PROCESSING.getType()).setPriority(2)
                 .setIterationId(iterationId).setEndTime(endTime);
+        // mock 方法
+        PmsWorkItemDO workItem = randomWorkItemDO(PmsWorkItemTypeEnum.TASK.getType(),
+                PmsWorkItemStatusTypeEnum.PROCESSING.getType());
         when(workItemService.getAssignedWorkItemPage(
                 pageReqVO, Collections.singletonList(projectId), userId))
-                .thenReturn(new PageResult<>(Collections.singletonList(
-                        randomWorkItemDO(PmsWorkItemTypeEnum.TASK.getType(), PmsWorkItemStatusTypeEnum.PROCESSING.getType())),
-                        1L));
+                .thenReturn(new PageResult<>(Collections.singletonList(workItem), 1L));
 
         // 调用
         PageResult<PmsWorkItemDO> pageResult = workbenchService.getWorkbenchWorkItemPage(
                 pageReqVO, userId);
-
         // 断言
         assertEquals(1, pageResult.getTotal());
+        assertEquals(1, pageResult.getList().size());
+        assertSame(workItem, pageResult.getList().get(0));
+        assertEquals(PmsWorkItemTypeEnum.TASK.getType(), pageResult.getList().get(0).getType());
+        assertEquals(PmsWorkItemStatusTypeEnum.PROCESSING.getType(), pageResult.getList().get(0).getStatus());
     }
 
     @Test
@@ -76,6 +81,7 @@ public class PmsWorkbenchServiceImplTest extends BaseDbUnitTest {
         Map<Integer, Long> typeCountMap = new HashMap<>();
         typeCountMap.put(PmsWorkItemTypeEnum.REQUIREMENT.getType(), 1L);
         typeCountMap.put(PmsWorkItemTypeEnum.DEFECT.getType(), 1L);
+        // mock 方法
         when(workItemService.getAssignedWorkItemTypeCountMap(pageReqVO,
                 Collections.singletonList(projectId), userId))
                 .thenReturn(typeCountMap);
@@ -84,14 +90,11 @@ public class PmsWorkbenchServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         PmsWorkbenchCountRespVO count = workbenchService.getWorkbenchCount(pageReqVO, userId);
-
         // 断言
         assertEquals(1, count.getRequirementCount());
         assertEquals(1, count.getDefectCount());
         assertEquals(1, count.getIterationCount());
     }
-
-    // ========== 随机对象 ==========
 
     private Long mockActiveProject(Long userId) {
         Long projectId = randomLongId();

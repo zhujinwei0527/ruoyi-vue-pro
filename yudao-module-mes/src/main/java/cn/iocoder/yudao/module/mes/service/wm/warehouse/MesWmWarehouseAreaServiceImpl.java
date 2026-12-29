@@ -15,6 +15,7 @@ import cn.iocoder.yudao.module.mes.enums.wm.BarcodeBizTypeEnum;
 import cn.iocoder.yudao.module.mes.service.md.workstation.MesMdWorkstationService;
 import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -38,13 +39,13 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
     private MesWmWarehouseAreaMapper areaMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesMdWorkstationService workstationService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmMaterialStockService materialStockService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmWarehouseLocationService locationService;
     @Resource
     private MesWmBarcodeService barcodeService;
@@ -80,7 +81,11 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
         areaMapper.updateById(updateObj);
     }
 
-    private void validateWarehouseAreaSaveData(MesWmWarehouseAreaSaveReqVO reqVO) {
+    /**
+     * 校验库位的保存数据：库区存在，编码、名称在同一库区下唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseAreaSaveData(MesWmWarehouseAreaSaveReqVO reqVO) {
         // 校验库区存在
         locationService.validateWarehouseLocationExists(reqVO.getLocationId());
         // 校验编码唯一
@@ -89,7 +94,11 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
         validateWarehouseAreaNameUnique(reqVO.getId(), reqVO.getLocationId(), reqVO.getName());
     }
 
-    private void validateNotVirtual(String code) {
+    /**
+     * 校验不是系统预置的虚拟线边库位
+     */
+    @VisibleForTesting
+    void validateNotVirtual(String code) {
         if (MesWmWarehouseAreaDO.WIP_VIRTUAL_AREA.equals(code)) {
             throw exception(WM_WAREHOUSE_AREA_IS_VIRTUAL);
         }
@@ -123,7 +132,11 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
         return area;
     }
 
-    private void validateWarehouseAreaCodeUnique(Long id, Long locationId, String code) {
+    /**
+     * 校验库位编码在同一库区下唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseAreaCodeUnique(Long id, Long locationId, String code) {
         MesWmWarehouseAreaDO area = areaMapper.selectByCode(locationId, code);
         if (area == null) {
             return;
@@ -133,7 +146,11 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
         }
     }
 
-    private void validateWarehouseAreaNameUnique(Long id, Long locationId, String name) {
+    /**
+     * 校验库位名称在同一库区下唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseAreaNameUnique(Long id, Long locationId, String name) {
         MesWmWarehouseAreaDO area = areaMapper.selectByName(locationId, name);
         if (area == null) {
             return;
@@ -154,8 +171,8 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
     }
 
     @Override
-    public List<MesWmWarehouseAreaDO> getWarehouseAreaList(Long locationId) {
-        return areaMapper.selectSimpleList(locationId);
+    public List<MesWmWarehouseAreaDO> getWarehouseAreaListByLocationId(Long locationId) {
+        return areaMapper.selectListByLocationId(locationId);
     }
 
     @Override
@@ -163,7 +180,7 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
         if (CollUtil.isEmpty(ids)) {
             return Collections.emptyList();
         }
-        return areaMapper.selectListByIds(ids);
+        return areaMapper.selectByIds(ids);
     }
 
     @Override
@@ -196,7 +213,7 @@ public class MesWmWarehouseAreaServiceImpl implements MesWmWarehouseAreaService 
     }
 
     @Override
-    public void updateByLocationId(Long locationId, Boolean allowItemMixing, Boolean allowBatchMixing) {
+    public void updateWarehouseAreaByLocationId(Long locationId, Boolean allowItemMixing, Boolean allowBatchMixing) {
         // 校验库区存在
         locationService.validateWarehouseLocationExists(locationId);
         // 构建更新对象

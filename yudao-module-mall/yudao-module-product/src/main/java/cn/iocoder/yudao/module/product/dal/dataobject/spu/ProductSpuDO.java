@@ -11,7 +11,10 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 
@@ -23,8 +26,6 @@ import java.util.List;
 @TableName(value = "product_spu", autoResultMap = true)
 @KeySequence("product_spu_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -127,14 +128,14 @@ public class ProductSpuDO extends BaseDO {
     /**
      * 配送方式数组
      *
-     * 对应 DeliveryTypeEnum 枚举
+     * 枚举 {@link cn.iocoder.yudao.module.trade.enums.delivery.DeliveryTypeEnum}
      */
     @TableField(typeHandler = IntegerListTypeHandler.class)
     private List<Integer> deliveryTypes;
     /**
      * 物流配置模板编号
      *
-     * 对应 TradeDeliveryExpressTemplateDO 的 id 编号
+     * 关联 DeliveryExpressTemplateDO 的 id 编号
      */
     private Long deliveryTemplateId;
 

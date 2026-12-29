@@ -12,6 +12,7 @@ import cn.iocoder.yudao.module.mes.enums.wm.BarcodeBizTypeEnum;
 import cn.iocoder.yudao.module.mes.service.md.workstation.MesMdWorkstationService;
 import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -37,7 +38,7 @@ public class MesWmWarehouseServiceImpl implements MesWmWarehouseService {
     @Resource
     private MesWmWarehouseLocationService locationService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesMdWorkstationService workstationService;
     @Resource
     private MesWmMaterialStockService materialStockService;
@@ -75,14 +76,22 @@ public class MesWmWarehouseServiceImpl implements MesWmWarehouseService {
         warehouseMapper.updateById(updateObj);
     }
 
-    private void validateWarehouseSaveData(MesWmWarehouseSaveReqVO reqVO) {
+    /**
+     * 校验仓库的保存数据：编码、名称唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseSaveData(MesWmWarehouseSaveReqVO reqVO) {
         // 校验编码唯一
         validateWarehouseCodeUnique(reqVO.getId(), reqVO.getCode());
         // 校验名称唯一
         validateWarehouseNameUnique(reqVO.getId(), reqVO.getName());
     }
 
-    private void validateNotVirtual(String code) {
+    /**
+     * 校验不是系统预置的虚拟线边仓库
+     */
+    @VisibleForTesting
+    void validateNotVirtual(String code) {
         if (MesWmWarehouseDO.WIP_VIRTUAL_WAREHOUSE.equals(code)) {
             throw exception(WM_WAREHOUSE_IS_VIRTUAL);
         }
@@ -120,7 +129,11 @@ public class MesWmWarehouseServiceImpl implements MesWmWarehouseService {
         return warehouse;
     }
 
-    private void validateWarehouseCodeUnique(Long id, String code) {
+    /**
+     * 校验仓库编码唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseCodeUnique(Long id, String code) {
         MesWmWarehouseDO warehouse = warehouseMapper.selectByCode(code);
         if (warehouse == null) {
             return;
@@ -130,7 +143,11 @@ public class MesWmWarehouseServiceImpl implements MesWmWarehouseService {
         }
     }
 
-    private void validateWarehouseNameUnique(Long id, String name) {
+    /**
+     * 校验仓库名称唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseNameUnique(Long id, String name) {
         MesWmWarehouseDO warehouse = warehouseMapper.selectByName(name);
         if (warehouse == null) {
             return;
@@ -160,7 +177,7 @@ public class MesWmWarehouseServiceImpl implements MesWmWarehouseService {
         if (CollUtil.isEmpty(ids)) {
             return Collections.emptyList();
         }
-        return warehouseMapper.selectListByIds(ids);
+        return warehouseMapper.selectByIds(ids);
     }
 
     @Override

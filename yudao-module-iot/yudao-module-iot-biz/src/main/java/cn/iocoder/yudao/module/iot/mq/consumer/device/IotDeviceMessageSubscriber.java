@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.iot.mq.consumer.device;
 
+import cn.hutool.core.date.LocalDateTimeUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
 import cn.iocoder.yudao.module.iot.core.enums.IotDeviceMessageMethodEnum;
@@ -70,18 +71,38 @@ public class IotDeviceMessageSubscriber implements IotMessageSubscriber<IotDevic
                 log.warn("[onMessage][message({}) 对应的设备不存在，忽略处理]", message);
                 return;
             }
-            devicePropertyService.updateDeviceReportTimeAsync(device.getId(), LocalDateTime.now());
-            // 1.2 更新设备的连接 server
-            devicePropertyService.updateDeviceServerIdAsync(device.getId(), message.getServerId());
+            // 特殊：离线消息不算活跃，也不改变连接的 server，避免旧连接的离线把路由改回旧节点
+            boolean spooled = IotDeviceMessageUtils.isSpooled(message);
+            if (spooled) {
+                // 特殊：补传的消息（网关离线暂存），按网关接收时刻只增不减地更新最后时间：很旧的消息不会让设备显得刚刚活跃，
+                // 清积压期间刚收到的消息仍然保持活跃；不改路由，也不强制上线（在线状态由之后的实时消息恢复）
+                devicePropertyService.updateDeviceReportTimeIfLaterAsync(device.getId(),
+                        LocalDateTimeUtil.of(IotDeviceMessageUtils.getSpoolTimeNotAfterNow(message)));
+            } else if (!IotDeviceMessageUtils.isStateOffline(message)) {
+                devicePropertyService.updateDeviceReportTimeAsync(device.getId(), LocalDateTime.now());
+                // 1.2 更新设备的连接 server：早于当前上线时间的旧消息，不改路由
+                if (device.getOnlineTime() == null || message.getReportTime() == null
+                        || !message.getReportTime().isBefore(device.getOnlineTime())) {
+                    devicePropertyService.updateDeviceServerIdAsync(device.getId(), message.getServerId());
+                }
+            }
 
             // 2. 未上线的设备，强制上线
-            forceDeviceOnline(message, device);
+            if (!spooled) {
+                forceDeviceOnline(message, device);
+            }
 
             // 3. 核心：处理消息
             deviceMessageService.handleUpstreamDeviceMessage(message, device);
         });
     }
 
+    /**
+     * 设备非在线时，发送一条上线的状态消息，将设备标记为在线；失败时只记录日志，不影响消息处理
+     *
+     * @param message 触发的上行消息
+     * @param device  设备
+     */
     private void forceDeviceOnline(IotDeviceMessage message, IotDeviceDO device) {
         // 已经在线，无需处理
         if (ObjectUtil.equal(device.getState(), IotDeviceStateEnum.ONLINE.getState())) {
@@ -94,8 +115,10 @@ public class IotDeviceMessageSubscriber implements IotMessageSubscriber<IotDevic
 
         // 特殊：设备非在线时，主动标记设备为在线
         // 为什么不直接更新状态呢？因为通过 IotDeviceMessage 可以经过一系列的处理，例如说记录日志、规则引擎等等
+        // 事件时间沿用源消息的上报时间：迟到的旧消息（早于离线）不会把设备重新拉上线
         try {
-            deviceMessageService.sendDeviceMessage(IotDeviceMessage.buildStateUpdateOnline().setDeviceId(device.getId()));
+            deviceMessageService.sendDeviceMessage(IotDeviceMessage.buildStateUpdateOnline(), device,
+                    null, message.getReportTime());
         } catch (Exception e) {
             // 注意：即使执行失败，也不影响主流程
             log.error("[forceDeviceOnline][message({}) device({}) 强制设备上线失败]", message, device, e);

@@ -37,12 +37,12 @@ public class PmsProjectFavoriteServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long projectId = randomLongId();
         Long userId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectMember(projectId, userId))
                 .thenReturn(new PmsProjectDO().setId(projectId));
 
         // 调用
         favoriteService.createProjectFavorite(projectId, userId);
-
         // 断言
         assertNotNull(favoriteMapper.selectByProjectIdAndUserId(projectId, userId));
     }
@@ -52,13 +52,14 @@ public class PmsProjectFavoriteServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long projectId = randomLongId();
         Long userId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectMember(projectId, userId))
                 .thenReturn(new PmsProjectDO().setId(projectId));
+        // mock 数据
         favoriteService.createProjectFavorite(projectId, userId);
 
         // 调用
         favoriteService.deleteProjectFavorite(projectId, userId);
-
         // 断言
         assertNull(favoriteMapper.selectByProjectIdAndUserId(projectId, userId));
     }
@@ -68,13 +69,14 @@ public class PmsProjectFavoriteServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long projectId = randomLongId();
         Long userId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectMember(projectId, userId))
                 .thenReturn(new PmsProjectDO().setId(projectId));
+        // mock 数据
         favoriteService.createProjectFavorite(projectId, userId);
 
         // 调用
         favoriteService.deleteProjectFavoriteListByProjectId(projectId);
-
         // 断言
         assertTrue(CollUtil.isEmpty(favoriteMapper.selectProjectIdListByUserId(userId)));
     }

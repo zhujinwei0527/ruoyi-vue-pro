@@ -7,12 +7,13 @@ import cn.iocoder.yudao.module.pms.dal.dataobject.pm.workitem.PmsWorkItemUserSor
 import cn.iocoder.yudao.module.pms.dal.mysql.pm.workitem.PmsWorkItemUserSortMapper;
 import cn.iocoder.yudao.module.pms.enums.pm.project.PmsProjectStatusEnum;
 import cn.iocoder.yudao.module.pms.service.pm.project.PmsProjectService;
+import com.google.common.annotations.VisibleForTesting;
+import javax.annotation.Resource;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-import javax.annotation.Resource;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -40,24 +41,29 @@ public class PmsWorkItemUserSortServiceImpl implements PmsWorkItemUserSortServic
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateWorkItemUserSort(Long projectId, List<Long> workItemIds, Long userId) {
+    public void updateWorkItemUserSortList(Long projectId, List<Long> workItemIds, Long userId) {
         // 1.1 锁定项目，避免并发更新个人排序产生重复记录（https://t.zsxq.com/V48Hl）
         PmsProjectDO project = projectService.getProjectForUpdate(projectId);
         // 1.2 校验锁定后的项目状态，避免项目并发回收、删除后继续写入个人排序
-        if (project == null) {
-            throw exception(PROJECT_NOT_EXISTS);
-        }
-        if (!PmsProjectStatusEnum.ACTIVE.getStatus().equals(project.getStatus())) {
-            throw exception(PROJECT_STATUS_INVALID);
-        }
+        validateProjectActive(project);
 
         // 2. 删除原有个人排序
-        workItemUserSortMapper.deleteByProjectIdAndUserId(projectId, userId);
+        workItemUserSortMapper.deleteListByProjectIdAndUserId(projectId, userId);
 
         // 3. 按请求顺序保存个人排序
         for (int index = 0; index < workItemIds.size(); index++) {
             workItemUserSortMapper.insert(new PmsWorkItemUserSortDO().setProjectId(projectId)
                     .setWorkItemId(workItemIds.get(index)).setUserId(userId).setSort(index + 1));
+        }
+    }
+
+    @VisibleForTesting
+    void validateProjectActive(PmsProjectDO project) {
+        if (project == null) {
+            throw exception(PROJECT_NOT_EXISTS);
+        }
+        if (!PmsProjectStatusEnum.ACTIVE.getStatus().equals(project.getStatus())) {
+            throw exception(PROJECT_STATUS_INVALID);
         }
     }
 
@@ -80,13 +86,13 @@ public class PmsWorkItemUserSortServiceImpl implements PmsWorkItemUserSortServic
     }
 
     @Override
-    public void deleteWorkItemUserSortByWorkItemId(Long workItemId) {
-        workItemUserSortMapper.deleteByWorkItemId(workItemId);
+    public void deleteWorkItemUserSortListByWorkItemId(Long workItemId) {
+        workItemUserSortMapper.deleteListByWorkItemId(workItemId);
     }
 
     @Override
-    public void deleteWorkItemUserSortByProjectId(Long projectId) {
-        workItemUserSortMapper.deleteByProjectId(projectId);
+    public void deleteWorkItemUserSortListByProjectId(Long projectId) {
+        workItemUserSortMapper.deleteListByProjectId(projectId);
     }
 
 }

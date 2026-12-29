@@ -3,13 +3,13 @@ package cn.iocoder.yudao.module.member.service.group;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupCreateReqVO;
+import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupPageReqVO;
-import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupUpdateReqVO;
-import cn.iocoder.yudao.module.member.convert.group.MemberGroupConvert;
+import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupSaveReqVO;
 import cn.iocoder.yudao.module.member.dal.dataobject.group.MemberGroupDO;
 import cn.iocoder.yudao.module.member.dal.mysql.group.MemberGroupMapper;
 import cn.iocoder.yudao.module.member.service.user.MemberUserService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.invalidParamException;
 import static cn.iocoder.yudao.module.member.enums.ErrorCodeConstants.GROUP_HAS_USER;
 import static cn.iocoder.yudao.module.member.enums.ErrorCodeConstants.GROUP_NOT_EXISTS;
 
@@ -37,20 +38,23 @@ public class MemberGroupServiceImpl implements MemberGroupService {
     private MemberUserService memberUserService;
 
     @Override
-    public Long createGroup(MemberGroupCreateReqVO createReqVO) {
-        // 插入
-        MemberGroupDO group = MemberGroupConvert.INSTANCE.convert(createReqVO);
+    public Long createGroup(MemberGroupSaveReqVO createReqVO) {
+        // 插入（创建时不接受指定编号）
+        MemberGroupDO group = BeanUtils.toBean(createReqVO, MemberGroupDO.class).setId(null);
         memberGroupMapper.insert(group);
         // 返回
         return group.getId();
     }
 
     @Override
-    public void updateGroup(MemberGroupUpdateReqVO updateReqVO) {
+    public void updateGroup(MemberGroupSaveReqVO updateReqVO) {
         // 校验存在
+        if (updateReqVO.getId() == null) {
+            throw invalidParamException("编号不能为空");
+        }
         validateGroupExists(updateReqVO.getId());
         // 更新
-        MemberGroupDO updateObj = MemberGroupConvert.INSTANCE.convert(updateReqVO);
+        MemberGroupDO updateObj = BeanUtils.toBean(updateReqVO, MemberGroupDO.class);
         memberGroupMapper.updateById(updateObj);
     }
 
@@ -64,12 +68,14 @@ public class MemberGroupServiceImpl implements MemberGroupService {
         memberGroupMapper.deleteById(id);
     }
 
+    @VisibleForTesting
     void validateGroupExists(Long id) {
         if (memberGroupMapper.selectById(id) == null) {
             throw exception(GROUP_NOT_EXISTS);
         }
     }
 
+    @VisibleForTesting
     void validateGroupHasUser(Long id) {
         Long count = memberUserService.getUserCountByGroupId(id);
         if (count > 0) {
@@ -97,7 +103,7 @@ public class MemberGroupServiceImpl implements MemberGroupService {
 
     @Override
     public List<MemberGroupDO> getGroupListByStatus(Integer status) {
-        return memberGroupMapper.selectListByStatus(status);
+        return status == null ? memberGroupMapper.selectList() : memberGroupMapper.selectListByStatus(status);
     }
 
 }

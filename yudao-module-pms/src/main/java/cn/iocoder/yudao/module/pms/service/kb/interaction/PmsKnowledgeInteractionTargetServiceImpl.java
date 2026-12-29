@@ -1,7 +1,7 @@
 package cn.iocoder.yudao.module.pms.service.kb.interaction;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.module.pms.controller.admin.kb.interaction.vo.PmsKnowledgeInteractionItemRespVO;
 import cn.iocoder.yudao.module.pms.dal.dataobject.kb.content.PmsKnowledgeDocumentDO;
 import cn.iocoder.yudao.module.pms.dal.dataobject.kb.content.PmsKnowledgeFolderDO;
@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
-import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertMap;
 import static cn.iocoder.yudao.module.pms.enums.ErrorCodeConstants.KNOWLEDGE_INTERACTION_OBJECT_INVALID;
 
 /**
@@ -66,7 +65,7 @@ public class PmsKnowledgeInteractionTargetServiceImpl implements PmsKnowledgeInt
             return folderReadService.getReadableFolder(entityId, userId).getLibraryId();
         }
         PmsKnowledgeDocumentDO document = documentService.getDocument(entityId, userId);
-        if (ObjectUtil.notEqual(type, document.getType())) {
+        if (ObjUtil.notEqual(type, document.getType())) {
             throw exception(KNOWLEDGE_INTERACTION_OBJECT_INVALID);
         }
         return document.getLibraryId();
@@ -95,12 +94,9 @@ public class PmsKnowledgeInteractionTargetServiceImpl implements PmsKnowledgeInt
 
         // 2. 批量查询对象，并计算当前用户的可读范围
         libraryIds.retainAll(libraryMemberService.getReadableLibraryIdList(userId));
-        Map<Long, PmsKnowledgeLibraryDO> libraryMap = convertMap(libraryService.getLibraryList(libraryIds),
-                PmsKnowledgeLibraryDO::getId);
-        Map<Long, PmsKnowledgeFolderDO> folderMap = convertMap(folderReadService.getFolderList(folderIds),
-                PmsKnowledgeFolderDO::getId);
-        Map<Long, PmsKnowledgeDocumentDO> documentMap = convertMap(documentService.getDocumentList(documentIds),
-                PmsKnowledgeDocumentDO::getId);
+        Map<Long, PmsKnowledgeLibraryDO> libraryMap = libraryService.getLibraryMap(libraryIds);
+        Map<Long, PmsKnowledgeFolderDO> folderMap = folderReadService.getFolderMap(folderIds);
+        Map<Long, PmsKnowledgeDocumentDO> documentMap = documentService.getDocumentMap(documentIds);
         Set<Long> readablePermissionIds = contentPermissionService.getReadableContentPermissionIdSet(libraryIds, userId);
 
         // 3. 按原始顺序组装可读对象
@@ -131,7 +127,7 @@ public class PmsKnowledgeInteractionTargetServiceImpl implements PmsKnowledgeInt
             Set<Long> readablePermissionIds) {
         // 1. 仅处理仍处于正常状态的所属知识库
         PmsKnowledgeLibraryDO library = libraryMap.get(target.getLibraryId());
-        if (library == null || ObjectUtil.notEqual(
+        if (library == null || ObjUtil.notEqual(
                 PmsKnowledgeDocumentStatusEnum.NORMAL.getStatus(), library.getStatus())) {
             return null;
         }

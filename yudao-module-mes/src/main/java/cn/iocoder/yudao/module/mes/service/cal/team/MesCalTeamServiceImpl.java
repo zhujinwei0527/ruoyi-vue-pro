@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.cal.team.vo.MesCalTeamPageRe
 import cn.iocoder.yudao.module.mes.controller.admin.cal.team.vo.MesCalTeamSaveReqVO;
 import cn.iocoder.yudao.module.mes.dal.dataobject.cal.team.MesCalTeamDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.cal.team.MesCalTeamMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,10 +35,10 @@ public class MesCalTeamServiceImpl implements MesCalTeamService {
     private MesCalTeamMapper teamMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalTeamMemberService teamMemberService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalTeamShiftService teamShiftService;
 
     @Override
@@ -70,9 +71,9 @@ public class MesCalTeamServiceImpl implements MesCalTeamService {
         validateTeamExists(id);
 
         // 2.1 级联删除成员
-        teamMemberService.deleteByTeamId(id);
+        teamMemberService.deleteTeamMemberByTeamId(id);
         // 2.2 级联删除排班记录
-        teamShiftService.deleteByTeamId(id);
+        teamShiftService.deleteTeamShiftByTeamId(id);
         // 2.3 删除班组
         teamMapper.deleteById(id);
     }
@@ -109,7 +110,11 @@ public class MesCalTeamServiceImpl implements MesCalTeamService {
         return team;
     }
 
-    private void validateTeamCodeUnique(Long id, String code) {
+    /**
+     * 校验班组编码唯一
+     */
+    @VisibleForTesting
+    void validateTeamCodeUnique(Long id, String code) {
         MesCalTeamDO team = teamMapper.selectByCode(code);
         if (team == null) {
             return;

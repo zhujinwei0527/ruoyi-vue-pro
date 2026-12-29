@@ -12,7 +12,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -40,9 +47,9 @@ public class OaMailProviderController {
     }
 
     @GetMapping("/simple-list")
-    @Operation(summary = "获得邮箱服务配置精简列表")
+    @Operation(summary = "获得邮箱服务配置精简列表", description = "包含启用和停用的邮箱服务配置，主要用于前端的下拉选项")
     public CommonResult<List<OaMailProviderRespVO>> getSimpleMailProviderList() {
-        List<OaMailProviderDO> providers = mailProviderService.getMailProviderList(CommonStatusEnum.ENABLE.getStatus());
+        List<OaMailProviderDO> providers = mailProviderService.getMailProviderList(null);
         return success(convertList(providers, provider -> new OaMailProviderRespVO()
                 .setId(provider.getId()).setName(provider.getName()).setStatus(provider.getStatus())));
     }

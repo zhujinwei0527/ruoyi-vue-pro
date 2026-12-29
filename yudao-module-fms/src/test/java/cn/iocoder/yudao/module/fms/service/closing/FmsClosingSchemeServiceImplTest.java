@@ -1,6 +1,8 @@
 package cn.iocoder.yudao.module.fms.service.closing;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.io.resource.ResourceUtil;
+import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
 import cn.iocoder.yudao.framework.test.core.ut.BaseDbUnitTest;
 import cn.iocoder.yudao.module.fms.controller.admin.closing.vo.FmsClosingQueryReqVO;
 import cn.iocoder.yudao.module.fms.controller.admin.closing.vo.FmsClosingSchemeRespVO;
@@ -43,6 +45,7 @@ import java.util.List;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.module.fms.enums.ErrorCodeConstants.CLOSING_SCHEME_IN_USE;
 import static cn.iocoder.yudao.module.fms.enums.ErrorCodeConstants.CLOSING_SCHEME_RATIO_INVALID;
+import static cn.iocoder.yudao.module.fms.enums.ErrorCodeConstants.CLOSING_TEMPLATE_PRESET_INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,6 +53,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * {@link FmsClosingSchemeServiceImpl} 的单元测试类
+ *
+ * @author 芋道源码
+ */
 @Import(FmsClosingSchemeServiceImpl.class)
 public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
@@ -89,9 +97,12 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
         closingSchemeMapper.insert(new FmsClosingSchemeDO().setName("结转损益")
                 .setAccountSetId(2L).setVoucherWordId(11L));
 
-        // 调用，并断言
-        assertEquals(1L, closingSchemeService.getClosingSchemeCountByVoucherWordId(1L, 11L));
-        assertEquals(0L, closingSchemeService.getClosingSchemeCountByVoucherWordId(1L, 12L));
+        // 调用
+        Long usedCount = closingSchemeService.getClosingSchemeCountByVoucherWordId(1L, 11L);
+        Long unusedCount = closingSchemeService.getClosingSchemeCountByVoucherWordId(1L, 12L);
+        // 断言
+        assertEquals(1L, usedCount);
+        assertEquals(0L, unusedCount);
     }
 
     @Test
@@ -122,7 +133,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long id = closingSchemeService.saveProfitLossSettings(reqVO, 10L);
-
         // 断言
         FmsClosingSchemeDO closing = closingSchemeMapper.selectById(id);
         assertEquals("期末结转损益", closing.getDigest());
@@ -153,7 +163,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long id = closingSchemeService.createClosingScheme(reqVO, 10L);
-
         // 断言
         FmsClosingSchemeDO closing = closingSchemeMapper.selectById(id);
         assertEquals("结转本月房租", closing.getName());
@@ -185,6 +194,7 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> closingSchemeService.updateClosingScheme(reqVO, 10L),
                 CLOSING_SCHEME_RATIO_INVALID);
+        // 断言
         assertEquals("原结转方案", closingSchemeMapper.selectById(closing.getId()).getName());
     }
 
@@ -201,6 +211,7 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> closingSchemeService.deleteClosingScheme(1L, closing.getId(), 10L),
                 CLOSING_SCHEME_IN_USE);
+        // 断言
         assertNotNull(closingSchemeMapper.selectById(closing.getId()));
     }
 
@@ -238,7 +249,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         closingSchemeService.updateSpecialClosingSettings(reqVO, 10L);
-
         // 断言
         FmsClosingSchemeDO actual = closingSchemeMapper.selectById(closing.getId());
         assertEquals(12L, actual.getVoucherWordId());
@@ -263,7 +273,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
         // 调用
         closingSchemeService.initializeDefaultClosingSchemes(1L, 10L);
         closingSchemeService.initializeDefaultClosingSchemes(1L, 10L);
-
         // 断言
         List<FmsClosingSchemeDO> closings = closingSchemeMapper.selectListByAccountSetId(1L);
         assertEquals(4, closings.size());
@@ -283,6 +292,22 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
                 item -> item.getType().equals(FmsClosingTypeEnum.LOCAL_TAX.getType())).getDigest());
         assertEquals(FmsClosingTypeEnum.INCOME_TAX.getDigest(), CollUtil.findOne(closings,
                 item -> item.getType().equals(FmsClosingTypeEnum.INCOME_TAX.getType())).getDigest());
+    }
+
+    @Test
+    public void testValidateSchemePresets_closingTypeDuplicate() {
+        // 准备参数：系统预置方案均合法，再追加一个编码不同、结账类型重复的方案
+        String json = ResourceUtil.readUtf8Str("fms/closing/closing-scheme-presets.json");
+        List<FmsClosingSchemeServiceImpl.SchemePreset> presets = new ArrayList<>(
+                JsonUtils.parseArray(json, FmsClosingSchemeServiceImpl.SchemePreset.class));
+        FmsClosingSchemeServiceImpl.SchemePreset duplicate = JsonUtils.parseArray(
+                json, FmsClosingSchemeServiceImpl.SchemePreset.class).get(0);
+        duplicate.setCode(duplicate.getCode() + "-copy");
+        presets.add(duplicate);
+
+        // 调用，并断言异常
+        assertServiceException(() -> closingSchemeService.validateSchemePresets(presets),
+                CLOSING_TEMPLATE_PRESET_INVALID);
     }
 
     @Test
@@ -324,7 +349,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<FmsClosingSchemeRespVO> results = closingSchemeService.getClosingSchemeList(reqVO, 10L);
-
         // 断言
         assertEquals(4, results.size());
         FmsClosingSchemeRespVO unpaidVatClosing = CollUtil.findOne(results,
@@ -373,7 +397,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<FmsClosingSchemeRespVO> results = closingSchemeService.getClosingSchemeList(reqVO, 10L);
-
         // 断言
         assertEquals(1, results.size());
         assertEquals(new BigDecimal("100.00"), results.get(0).getBalance());
@@ -399,7 +422,6 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
         // 调用
         List<FmsClosingSchemeRespVO> results = closingSchemeService.getClosingSchemeList(
                 new FmsClosingQueryReqVO().setAccountSetId(1L).setMonth("2026-08"), 10L);
-
         // 断言
         assertEquals(1, results.size());
         assertEquals(new BigDecimal("1000.00"), results.get(0).getBalance());
@@ -420,12 +442,9 @@ public class FmsClosingSchemeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<FmsClosingSchemeRespVO> results = closingSchemeService.getClosingSchemeList(reqVO, 10L);
-
         // 断言
         assertEquals(0, results.size());
     }
-
-    // ========== 随机对象 ==========
 
     private FmsClosingSchemeSaveReqVO buildClosingSchemeSaveReqVO() {
         FmsClosingSchemeSaveReqVO reqVO = new FmsClosingSchemeSaveReqVO();

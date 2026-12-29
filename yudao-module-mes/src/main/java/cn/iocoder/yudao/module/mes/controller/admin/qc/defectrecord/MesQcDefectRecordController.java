@@ -13,7 +13,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -30,7 +37,7 @@ public class MesQcDefectRecordController {
     private MesQcDefectRecordService defectRecordService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建质检缺陷记录")
+    @Operation(summary = "新增质检缺陷记录")
     @PreAuthorize("@ss.hasPermission('mes:qc-defect:create')")
     public CommonResult<Long> createDefectRecord(@Valid @RequestBody MesQcDefectRecordSaveReqVO createReqVO) {
         return success(defectRecordService.createDefectRecord(createReqVO));
@@ -54,7 +61,7 @@ public class MesQcDefectRecordController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得质检缺陷记录")
+    @Operation(summary = "查询质检缺陷记录")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('mes:qc-defect:query')")
     public CommonResult<MesQcDefectRecordRespVO> getDefectRecord(@RequestParam("id") Long id) {
@@ -63,7 +70,7 @@ public class MesQcDefectRecordController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得质检缺陷记录分页")
+    @Operation(summary = "查询质检缺陷记录分页")
     @PreAuthorize("@ss.hasPermission('mes:qc-defect:query')")
     public CommonResult<PageResult<MesQcDefectRecordRespVO>> getDefectRecordPage(@Valid MesQcDefectRecordPageReqVO pageReqVO) {
         PageResult<MesQcDefectRecordDO> pageResult = defectRecordService.getDefectRecordPage(pageReqVO);

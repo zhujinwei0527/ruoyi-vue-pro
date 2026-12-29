@@ -22,7 +22,8 @@ import cn.iocoder.yudao.module.mes.enums.wm.MesWmTransactionTypeEnum;
 import cn.iocoder.yudao.module.mes.service.md.client.MesMdClientService;
 import cn.iocoder.yudao.module.mes.service.wm.salesnotice.MesWmSalesNoticeService;
 import cn.iocoder.yudao.module.mes.service.wm.transaction.MesWmTransactionService;
-import cn.iocoder.yudao.module.mes.service.wm.transaction.dto.MesWmTransactionSaveReqDTO;
+import cn.iocoder.yudao.module.mes.service.wm.transaction.bo.MesWmTransactionSaveReqBO;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -130,7 +131,7 @@ public class MesWmProductSalesServiceImpl implements MesWmProductSalesService {
             List<Long> oqcLineIds = convertList(
                     CollectionUtils.filterList(lines, line -> Boolean.TRUE.equals(line.getOqcCheckFlag())),
                     MesWmProductSalesLineDO::getId);
-            productSalesLineService.updateProductSalesLineQualityStatus(oqcLineIds, MesWmQualityStatusEnum.PENDING.getStatus());
+            productSalesLineService.updateProductSalesLineListQualityStatus(oqcLineIds, MesWmQualityStatusEnum.PENDING.getStatus());
             // 需要检验，进入待检测
             productSalesMapper.updateById(new MesWmProductSalesDO()
                     .setId(id).setStatus(MesWmProductSalesStatusEnum.CONFIRMED.getStatus()));
@@ -142,7 +143,7 @@ public class MesWmProductSalesServiceImpl implements MesWmProductSalesService {
     }
 
     @Override
-    public boolean checkProductSalesQuantity(Long id) {
+    public boolean isProductSalesQuantityMatched(Long id) {
         // 校验每行明细数量之和是否等于行出库数量
         List<MesWmProductSalesLineDO> lines = productSalesLineService.getProductSalesLineListBySalesId(id);
         for (MesWmProductSalesLineDO line : lines) {
@@ -215,9 +216,12 @@ public class MesWmProductSalesServiceImpl implements MesWmProductSalesService {
                 .setId(id).setStatus(MesWmProductSalesStatusEnum.FINISHED.getStatus()));
     }
 
+    /**
+     * 按出库明细创建出库事务（数量取负），扣减库存并记录流水
+     */
     private void createTransactionList(MesWmProductSalesDO sales) {
         List<MesWmProductSalesDetailDO> details = productSalesDetailService.getProductSalesDetailListBySalesId(sales.getId());
-        wmTransactionService.createTransactionList(convertList(details, detail -> new MesWmTransactionSaveReqDTO()
+        wmTransactionService.createTransactionList(convertList(details, detail -> new MesWmTransactionSaveReqBO()
                 .setType(MesWmTransactionTypeEnum.OUT.getType()).setItemId(detail.getItemId())
                 .setQuantity(detail.getQuantity().negate()) // 出库数量为负数
                 .setBatchId(detail.getBatchId()).setBatchCode(detail.getBatchCode())
@@ -259,7 +263,11 @@ public class MesWmProductSalesServiceImpl implements MesWmProductSalesService {
         return productSalesMapper.selectListByClientId(clientId);
     }
 
-    private void validateProductSalesSaveData(Long id, MesWmProductSalesSaveReqVO reqVO) {
+    /**
+     * 校验销售出库单的保存数据：编码唯一，客户存在且启用；关联发货通知单时，通知单已审批且客户一致
+     */
+    @VisibleForTesting
+    void validateProductSalesSaveData(Long id, MesWmProductSalesSaveReqVO reqVO) {
         // 校验编码唯一
         validateCodeUnique(id, reqVO.getCode());
         // 校验客户存在
@@ -276,7 +284,11 @@ public class MesWmProductSalesServiceImpl implements MesWmProductSalesService {
         }
     }
 
-    private MesWmProductSalesDO validateProductSalesExists(Long id) {
+    /**
+     * 校验销售出库单存在
+     */
+    @VisibleForTesting
+    MesWmProductSalesDO validateProductSalesExists(Long id) {
         MesWmProductSalesDO sales = productSalesMapper.selectById(id);
         if (sales == null) {
             throw exception(WM_PRODUCT_SALES_NOT_EXISTS);
@@ -296,7 +308,11 @@ public class MesWmProductSalesServiceImpl implements MesWmProductSalesService {
         return sales;
     }
 
-    private void validateCodeUnique(Long id, String code) {
+    /**
+     * 校验销售出库单编码唯一
+     */
+    @VisibleForTesting
+    void validateCodeUnique(Long id, String code) {
         MesWmProductSalesDO sales = productSalesMapper.selectByCode(code);
         if (sales == null) {
             return;

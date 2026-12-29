@@ -9,9 +9,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 /**
  * HRM 员工工资卡 DO
@@ -21,13 +19,14 @@ import lombok.ToString;
 @TableName("hrm_employee_salary_card")
 @KeySequence("hrm_employee_salary_card_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class HrmEmployeeSalaryCardDO extends BaseDO {
 
+    /**
+     * 编号
+     */
     @TableId
     private Long id;
     /**

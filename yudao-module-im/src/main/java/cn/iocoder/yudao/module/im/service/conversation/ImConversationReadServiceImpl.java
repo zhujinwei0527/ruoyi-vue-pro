@@ -7,6 +7,7 @@ import javax.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -22,6 +23,7 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
  * @author 芋道源码
  */
 @Service
+@Validated
 @Slf4j
 public class ImConversationReadServiceImpl implements ImConversationReadService {
 
@@ -32,7 +34,7 @@ public class ImConversationReadServiceImpl implements ImConversationReadService 
     public boolean updateConversationReadPosition(Long userId, Integer conversationType, Long conversationId, Long readMessageId) {
         LocalDateTime now = LocalDateTime.now();
         // 1. 不存在则插入；并发下唯一键冲突，降级为回查 + CAS 更新
-        ImConversationReadDO existing = conversationReadMapper.selectByUserIdAndConversation(
+        ImConversationReadDO existing = conversationReadMapper.selectByUserIdAndConversationTypeAndTargetId(
                 userId, conversationType, conversationId);
         if (existing == null) {
             try {
@@ -43,7 +45,7 @@ public class ImConversationReadServiceImpl implements ImConversationReadService 
             } catch (DuplicateKeyException e) {
                 log.warn("[updateConversationReadPosition][userId({}) type({}) conversationId({}) 并发插入冲突，回查更新]",
                         userId, conversationType, conversationId);
-                existing = conversationReadMapper.selectByUserIdAndConversation(userId, conversationType, conversationId);
+                existing = conversationReadMapper.selectByUserIdAndConversationTypeAndTargetId(userId, conversationType, conversationId);
             }
         }
         if (existing == null) {
@@ -51,19 +53,19 @@ public class ImConversationReadServiceImpl implements ImConversationReadService 
         }
 
         // 2. CAS 单调更新：mapper 内 WHERE message_id < ? 保证乱序 / 并发不回退；影响行数 > 0 即读位置前进
-        return conversationReadMapper.updateReadMessageIdToLarger(existing.getId(), readMessageId, now) > 0;
+        return conversationReadMapper.updateReadMessageIdIfLarger(existing.getId(), readMessageId, now) > 0;
     }
 
     @Override
     public Long getConversationReadMessageId(Long userId, Integer conversationType, Long conversationId) {
-        ImConversationReadDO read = conversationReadMapper.selectByUserIdAndConversation(
+        ImConversationReadDO read = conversationReadMapper.selectByUserIdAndConversationTypeAndTargetId(
                 userId, conversationType, conversationId);
         return read != null ? read.getMessageId() : null;
     }
 
     @Override
     public Map<Long, Long> getUserReadMessageIdMap(Integer conversationType, Long conversationId) {
-        return convertMap(conversationReadMapper.selectListByConversation(conversationType, conversationId),
+        return convertMap(conversationReadMapper.selectListByConversationTypeAndTargetId(conversationType, conversationId),
                 ImConversationReadDO::getUserId, ImConversationReadDO::getMessageId);
     }
 
@@ -73,7 +75,7 @@ public class ImConversationReadServiceImpl implements ImConversationReadService 
         if (CollUtil.isEmpty(conversationIds)) {
             return Collections.emptyMap();
         }
-        List<ImConversationReadDO> list =  conversationReadMapper.selectListByUserIdAndConversations(
+        List<ImConversationReadDO> list = conversationReadMapper.selectListByUserIdAndConversationTypeAndTargetIds(
                 userId, conversationType, conversationIds);
         return convertMap(list, ImConversationReadDO::getTargetId, ImConversationReadDO::getMessageId);
     }

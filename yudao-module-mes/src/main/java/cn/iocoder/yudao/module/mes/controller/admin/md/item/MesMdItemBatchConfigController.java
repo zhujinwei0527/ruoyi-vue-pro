@@ -11,7 +11,12 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -28,7 +33,7 @@ public class MesMdItemBatchConfigController {
     private MesMdItemBatchConfigService itemBatchConfigService;
 
     @GetMapping("/get-by-item-id")
-    @Operation(summary = "根据物料编号获取批次属性配置")
+    @Operation(summary = "按物料编号查询批次属性配置")
     @Parameter(name = "itemId", description = "物料编号", required = true, example = "69")
     @PreAuthorize("@ss.hasPermission('mes:md-item:query')")
     public CommonResult<MesMdItemBatchConfigRespVO> getItemBatchConfigByItemId(

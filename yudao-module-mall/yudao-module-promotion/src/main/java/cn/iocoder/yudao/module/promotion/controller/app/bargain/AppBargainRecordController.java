@@ -26,11 +26,17 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
-
 import javax.annotation.Resource;
+import javax.validation.Valid;
 import javax.annotation.security.PermitAll;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +66,7 @@ public class AppBargainRecordController {
     private ProductSpuApi productSpuApi;
 
     @GetMapping("/get-summary")
-    @Operation(summary = "获得砍价记录的概要信息", description = "用于小程序首页")
+    @Operation(summary = "查询砍价记录概要", description = "用于小程序首页")
     @PermitAll
     public CommonResult<AppBargainRecordSummaryRespVO> getBargainRecordSummary() {
         // 砍价成功的用户数量
@@ -82,7 +88,7 @@ public class AppBargainRecordController {
     }
 
     @GetMapping("/get-detail")
-    @Operation(summary = "获得砍价记录的明细")
+    @Operation(summary = "查询砍价记录详情")
     @Parameters({
             @Parameter(name = "id", description = "砍价记录编号", example = "111"), // 场景一：查看指定的砍价记录
             @Parameter(name = "activityId", description = "砍价活动编号", example = "222") // 场景二：查看指定的砍价活动
@@ -128,7 +134,7 @@ public class AppBargainRecordController {
         // 2. 判断是否满助力
         BargainActivityDO activity = bargainActivityService.getBargainActivity(activityId);
         if (activity != null
-            && bargainHelpService.getBargainHelpCountByActivity(activityId, userId) >= activity.getBargainCount()) {
+            && bargainHelpService.getBargainHelpCountByActivityIdAndUserId(activityId, userId) >= activity.getBargainCount()) {
             return AppBargainRecordDetailRespVO.HELP_ACTION_FULL;
         }
         // 3. 允许助力
@@ -136,8 +142,8 @@ public class AppBargainRecordController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得砍价记录的分页")
-    public CommonResult<PageResult<AppBargainRecordRespVO>> getBargainRecordPage(PageParam pageParam) {
+    @Operation(summary = "查询我的砍价记录分页")
+    public CommonResult<PageResult<AppBargainRecordRespVO>> getBargainRecordPage(@Valid PageParam pageParam) {
         PageResult<BargainRecordDO> pageResult = bargainRecordService.getBargainRecordPage(getLoginUserId(), pageParam);
         if (CollUtil.isEmpty(pageResult.getList())) {
             return success(PageResult.empty(pageResult.getTotal()));
@@ -154,8 +160,8 @@ public class AppBargainRecordController {
     }
 
     @PostMapping("/create")
-    @Operation(summary = "创建砍价记录", description = "参与砍价活动")
-    public CommonResult<Long> createBargainRecord(@RequestBody AppBargainRecordCreateReqVO reqVO) {
+    @Operation(summary = "新增砍价记录", description = "参与砍价活动")
+    public CommonResult<Long> createBargainRecord(@Valid @RequestBody AppBargainRecordCreateReqVO reqVO) {
         Long recordId = bargainRecordService.createBargainRecord(getLoginUserId(), reqVO);
         return success(recordId);
     }

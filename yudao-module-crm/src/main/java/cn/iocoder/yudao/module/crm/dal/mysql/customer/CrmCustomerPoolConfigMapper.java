@@ -13,8 +13,14 @@ import org.apache.ibatis.annotations.Mapper;
 @Mapper
 public interface CrmCustomerPoolConfigMapper extends BaseMapperX<CrmCustomerPoolConfigDO> {
 
+    /**
+     * 查询客户公海配置。一个租户只维护一条配置，按编号升序取第一条
+     *
+     * @return 客户公海配置，没有配置时为 null
+     */
     default CrmCustomerPoolConfigDO selectOne() {
-        return selectOne(new LambdaQueryWrapperX<CrmCustomerPoolConfigDO>().last("LIMIT 1"));
+        return selectFirstOne(new LambdaQueryWrapperX<CrmCustomerPoolConfigDO>()
+                .orderByAsc(CrmCustomerPoolConfigDO::getId));
     }
 
 }

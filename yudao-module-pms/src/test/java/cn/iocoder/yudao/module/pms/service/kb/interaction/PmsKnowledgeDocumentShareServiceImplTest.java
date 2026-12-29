@@ -22,9 +22,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomLongId;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomPojo;
+import static cn.iocoder.yudao.module.pms.enums.ErrorCodeConstants.KNOWLEDGE_CONTENT_WRITE_ACCESS_DENIED;
 import static cn.iocoder.yudao.module.pms.enums.ErrorCodeConstants.KNOWLEDGE_DOCUMENT_SHARE_ALREADY_OPEN;
 import static cn.iocoder.yudao.module.pms.enums.ErrorCodeConstants.KNOWLEDGE_DOCUMENT_SHARE_INVALID;
 import static cn.iocoder.yudao.module.pms.enums.MessageTemplateConstants.KNOWLEDGE_DOCUMENT_SHARED;
@@ -68,19 +70,24 @@ public class PmsKnowledgeDocumentShareServiceImplTest extends BaseDbUnitTest {
         libraryMapper.insert(library);
         PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
         documentMapper.insert(document);
+        // mock 方法
         when(contentPermissionService.validateContentPermissionWritable(
                 document.getPermissionId(), document.getLibraryId(), userId)).thenReturn(2);
 
-        // 调用开启分享，并断言重复开启异常
+        // 调用：开启分享
         PmsKnowledgeDocumentShareDO firstShare = documentShareService.openShare(document.getId(),
                 Arrays.asList(userId, userId), userId);
+        // 断言
         assertEquals(Collections.singletonList(userId), firstShare.getShareUserIds());
+
+        // 调用，并断言异常：重复开启
         assertServiceException(() -> documentShareService.openShare(document.getId(), null, userId),
                 KNOWLEDGE_DOCUMENT_SHARE_ALREADY_OPEN);
 
-        // 调用关闭和重新开启，并断言令牌已更新
+        // 调用：关闭后重新开启
         documentShareService.closeShare(document.getId(), userId);
         PmsKnowledgeDocumentShareDO reopenedShare = documentShareService.openShare(document.getId(), null, userId);
+        // 断言：令牌已更新
         assertEquals(firstShare.getId(), reopenedShare.getId());
         assertNotEquals(firstShare.getToken(), reopenedShare.getToken());
         assertNull(reopenedShare.getCloseTime());
@@ -95,13 +102,14 @@ public class PmsKnowledgeDocumentShareServiceImplTest extends BaseDbUnitTest {
         libraryMapper.insert(library);
         PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
         documentMapper.insert(document);
+        // mock 方法
         when(contentPermissionService.validateContentPermissionWritable(
                 document.getPermissionId(), document.getLibraryId(), userId)).thenReturn(2);
+        // mock 数据
         documentShareService.openShare(document.getId(), null, userId);
 
         // 调用
         documentShareService.updateShareMemberList(document.getId(), Collections.singletonList(memberUserId), userId);
-
         // 断言
         assertEquals(Collections.singletonList(memberUserId),
                 documentShareMapper.selectByDocumentId(document.getId()).getShareUserIds());
@@ -125,14 +133,15 @@ public class PmsKnowledgeDocumentShareServiceImplTest extends BaseDbUnitTest {
         libraryMapper.insert(library);
         PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
         documentMapper.insert(document);
+        // mock 方法
         when(contentPermissionService.validateContentPermissionWritable(
                 document.getPermissionId(), document.getLibraryId(), userId)).thenReturn(2);
+        // mock 数据
         documentShareService.openShare(document.getId(), null, userId);
 
         // 调用
         documentShareService.updateShareMemberList(document.getId(),
                 Arrays.asList(memberUserId, memberUserId), userId);
-
         // 断言：持久化和用户校验均使用去重后的名单
         List<Long> expectedUserIds = Collections.singletonList(memberUserId);
         assertEquals(expectedUserIds,
@@ -148,12 +157,14 @@ public class PmsKnowledgeDocumentShareServiceImplTest extends BaseDbUnitTest {
         libraryMapper.insert(library);
         PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
         documentMapper.insert(document);
+        // mock 方法
         when(contentPermissionService.validateContentPermissionWritable(
                 document.getPermissionId(), document.getLibraryId(), userId)).thenReturn(2);
+        // mock 数据
         PmsKnowledgeDocumentShareDO share = documentShareService.openShare(document.getId(), null, userId);
         documentMapper.updateById(new PmsKnowledgeDocumentDO().setId(document.getId()).setStatus(-1));
 
-        // 调用并断言
+        // 调用，并断言异常
         assertServiceException(() -> documentShareService.getDocumentByShareToken(share.getToken()),
                 KNOWLEDGE_DOCUMENT_SHARE_INVALID);
     }
@@ -169,12 +180,12 @@ public class PmsKnowledgeDocumentShareServiceImplTest extends BaseDbUnitTest {
         PmsKnowledgeDocumentShareDO share = new PmsKnowledgeDocumentShareDO().setDocumentId(document.getId())
                 .setToken("share-token").setStatus(CommonStatusEnum.ENABLE.getStatus());
         documentShareMapper.insert(share);
+        // mock 方法
         when(contentPermissionService.validateContentPermissionReadable(
                 document.getPermissionId(), document.getLibraryId(), userId)).thenReturn(1);
 
         // 调用
         PmsKnowledgeDocumentShareDO result = documentShareService.getActiveDocumentShare(document.getId(), userId);
-
         // 断言
         assertEquals(share.getId(), result.getId());
         verify(contentPermissionService).validateContentPermissionReadable(
@@ -182,25 +193,83 @@ public class PmsKnowledgeDocumentShareServiceImplTest extends BaseDbUnitTest {
     }
 
     @Test
-    public void testDeleteSharesByDocumentIds() {
-        // mock 数据
+    public void testDeleteDocumentShareListByDocumentIds() {
+        // 准备参数
         Long userId = randomLongId();
+        // mock 数据
         PmsKnowledgeLibraryDO library = randomLibraryDO();
         libraryMapper.insert(library);
         PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
         documentMapper.insert(document);
+        // mock 方法
         when(contentPermissionService.validateContentPermissionWritable(
                 document.getPermissionId(), document.getLibraryId(), userId)).thenReturn(2);
+        // mock 数据（经 openShare 写入开启中的分享）
         documentShareService.openShare(document.getId(), null, userId);
 
         // 调用
-        documentShareService.deleteSharesByDocumentIds(Collections.singleton(document.getId()));
-
+        documentShareService.deleteDocumentShareListByDocumentIds(Collections.singleton(document.getId()));
         // 断言
         assertNull(documentShareMapper.selectByDocumentId(document.getId()));
     }
 
-    // ========== 随机对象 ==========
+    @Test
+    public void testCloseShare_success() {
+        // 准备参数
+        Long userId = randomLongId();
+        // mock 数据（开启中的分享）
+        PmsKnowledgeLibraryDO library = randomLibraryDO();
+        libraryMapper.insert(library);
+        PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
+        documentMapper.insert(document);
+        PmsKnowledgeDocumentShareDO share = new PmsKnowledgeDocumentShareDO().setDocumentId(document.getId())
+                .setToken("share-token").setStatus(CommonStatusEnum.ENABLE.getStatus());
+        documentShareMapper.insert(share);
+        // mock 数据（另一篇文档的分享，不应被波及）
+        PmsKnowledgeDocumentDO otherDocument = randomDocumentDO(library.getId());
+        documentMapper.insert(otherDocument);
+        documentShareMapper.insert(new PmsKnowledgeDocumentShareDO().setDocumentId(otherDocument.getId())
+                .setToken("other-token").setStatus(CommonStatusEnum.ENABLE.getStatus()));
+
+        // 调用
+        documentShareService.closeShare(document.getId(), userId);
+        // 断言：分享被关闭并记录关闭人，令牌随即失效
+        PmsKnowledgeDocumentShareDO dbShare = documentShareMapper.selectById(share.getId());
+        assertEquals(CommonStatusEnum.DISABLE.getStatus(), dbShare.getStatus());
+        assertEquals(userId, dbShare.getCloseUserId());
+        assertNotNull(dbShare.getCloseTime());
+        assertServiceException(() -> documentShareService.getDocumentByShareToken("share-token"),
+                KNOWLEDGE_DOCUMENT_SHARE_INVALID);
+        // 断言：另一篇文档的分享仍然有效
+        assertEquals(otherDocument.getId(), documentShareService.getDocumentByShareToken("other-token").getId());
+        // 断言：关闭前校验了内容编辑权限
+        verify(contentPermissionService).validateContentPermissionWritable(
+                document.getPermissionId(), document.getLibraryId(), userId);
+    }
+
+    @Test
+    public void testCloseShare_contentWriteDenied() {
+        // 准备参数
+        Long userId = randomLongId();
+        // mock 数据（开启中的分享）
+        PmsKnowledgeLibraryDO library = randomLibraryDO();
+        libraryMapper.insert(library);
+        PmsKnowledgeDocumentDO document = randomDocumentDO(library.getId());
+        documentMapper.insert(document);
+        PmsKnowledgeDocumentShareDO share = new PmsKnowledgeDocumentShareDO().setDocumentId(document.getId())
+                .setToken("share-token").setStatus(CommonStatusEnum.ENABLE.getStatus());
+        documentShareMapper.insert(share);
+        // mock 方法（当前用户没有内容编辑权限）
+        when(contentPermissionService.validateContentPermissionWritable(
+                document.getPermissionId(), document.getLibraryId(), userId))
+                .thenThrow(exception(KNOWLEDGE_CONTENT_WRITE_ACCESS_DENIED));
+
+        // 调用，并断言异常
+        assertServiceException(() -> documentShareService.closeShare(document.getId(), userId),
+                KNOWLEDGE_CONTENT_WRITE_ACCESS_DENIED);
+        // 断言：分享仍然开启
+        assertEquals(CommonStatusEnum.ENABLE.getStatus(), documentShareMapper.selectById(share.getId()).getStatus());
+    }
 
     private PmsKnowledgeLibraryDO randomLibraryDO() {
         return randomPojo(PmsKnowledgeLibraryDO.class, library -> library.setId(null).setName("测试知识库")

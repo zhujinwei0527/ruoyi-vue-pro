@@ -45,6 +45,10 @@
         DROP COLUMN ${field.field}
     </update>
 
+    <update id="dropProductPropertySTable">
+        DROP STABLE IF EXISTS product_property_${productId}
+    </update>
+
     <insert id="insert">
         INSERT INTO device_property_${device.id}
         USING product_property_${device.productId}
@@ -61,10 +65,6 @@
         </foreach>
         )
     </insert>
-
-    <select id="describeSuperTable" resultType="java.util.Map">
-        DESCRIBE product_property_${productId}
-    </select>
 
     <select id="selectListByHistory"
             resultType="cn.iocoder.yudao.module.iot.controller.admin.device.vo.property.IotDevicePropertyRespVO">

@@ -23,9 +23,9 @@ public interface PmsWorkItemActivityService {
      * @param newMemberUserIds 更新后参与人用户编号
      * @param userId 操作人编号
      */
-    void createWorkItemUpdateActivities(PmsWorkItemDO oldWorkItem, PmsWorkItemDO newWorkItem,
-                                        Collection<Long> oldMemberUserIds, Collection<Long> newMemberUserIds,
-                                        Long userId);
+    void createWorkItemUpdateActivityList(PmsWorkItemDO oldWorkItem, PmsWorkItemDO newWorkItem,
+                                          Collection<Long> oldMemberUserIds, Collection<Long> newMemberUserIds,
+                                          Long userId);
 
     /**
      * 字段发生变化时记录工作项动态
@@ -66,7 +66,7 @@ public interface PmsWorkItemActivityService {
                                 PmsWorkItemActivityContentEnum content, Object... arguments);
 
     /**
-     * 获得工作项的动态列表
+     * 查询工作项的动态列表
      *
      * @param workItemId 工作项编号
      * @return 动态列表
@@ -74,7 +74,7 @@ public interface PmsWorkItemActivityService {
     List<PmsWorkItemActivityDO> getWorkItemActivityList(Long workItemId);
 
     /**
-     * 获得多个工作项的最近动态列表
+     * 查询多个工作项的最近动态列表
      *
      * @param workItemIds 工作项编号集合
      * @param limit 最大数量

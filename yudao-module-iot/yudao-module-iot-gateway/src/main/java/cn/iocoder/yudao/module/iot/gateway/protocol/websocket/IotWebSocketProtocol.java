@@ -52,6 +52,7 @@ public class IotWebSocketProtocol implements IotProtocol {
     /**
      * Vert.x 实例
      */
+    @Getter
     private Vertx vertx;
     /**
      * WebSocket 服务器
@@ -103,7 +104,7 @@ public class IotWebSocketProtocol implements IotProtocol {
     @SuppressWarnings("deprecation")
     public void start() {
         if (running) {
-            log.warn("[start][IoT WebSocket 协议 {} 已经在运行中]", getId());
+            log.warn("[start][IoT WebSocket 协议({}) 已经在运行中]", getId());
             return;
         }
 
@@ -130,7 +131,7 @@ public class IotWebSocketProtocol implements IotProtocol {
         httpServer.webSocketHandler(socket -> {
             // 验证路径
             if (ObjUtil.notEqual(wsConfig.getPath(), socket.path())) {
-                log.warn("[webSocketHandler][WebSocket 路径不匹配，拒绝连接，路径: {}，期望: {}]",
+                log.warn("[start][WebSocket 路径不匹配，拒绝连接，路径({}) 期望({})]",
                         socket.path(), wsConfig.getPath());
                 socket.reject();
                 return;
@@ -144,7 +145,7 @@ public class IotWebSocketProtocol implements IotProtocol {
         try {
             httpServer.listen().result();
             running = true;
-            log.info("[start][IoT WebSocket 协议 {} 启动成功，端口：{}，路径：{}，serverId：{}]",
+            log.info("[start][IoT WebSocket 协议({}) 启动成功，端口({})，路径({})，serverId({})]",
                     getId(), properties.getPort(), wsConfig.getPath(), serverId);
 
             // 2. 启动下行消息订阅者
@@ -153,7 +154,7 @@ public class IotWebSocketProtocol implements IotProtocol {
             this.downstreamSubscriber = new IotWebSocketDownstreamSubscriber(this, downstreamHandler, messageBus);
             downstreamSubscriber.start();
         } catch (Exception e) {
-            log.error("[start][IoT WebSocket 协议 {} 启动失败]", getId(), e);
+            log.error("[start][IoT WebSocket 协议({}) 启动失败]", getId(), e);
             stop0();
             throw e;
         }
@@ -167,14 +168,17 @@ public class IotWebSocketProtocol implements IotProtocol {
         stop0();
     }
 
+    /**
+     * 停止协议服务：{@link #stop()} 和启动失败的回滚共用，日志前缀统一写 [stop]
+     */
     private void stop0() {
         // 1. 停止下行消息订阅者
         if (downstreamSubscriber != null) {
             try {
                 downstreamSubscriber.stop();
-                log.info("[stop][IoT WebSocket 协议 {} 下行消息订阅者已停止]", getId());
+                log.info("[stop0][IoT WebSocket 协议({}) 下行消息订阅者已停止]", getId());
             } catch (Exception e) {
-                log.error("[stop][IoT WebSocket 协议 {} 下行消息订阅者停止失败]", getId(), e);
+                log.error("[stop0][IoT WebSocket 协议({}) 下行消息订阅者停止失败]", getId(), e);
             }
             downstreamSubscriber = null;
         }
@@ -185,9 +189,9 @@ public class IotWebSocketProtocol implements IotProtocol {
         if (httpServer != null) {
             try {
                 httpServer.close().result();
-                log.info("[stop][IoT WebSocket 协议 {} 服务器已停止]", getId());
+                log.info("[stop0][IoT WebSocket 协议({}) 服务器已停止]", getId());
             } catch (Exception e) {
-                log.error("[stop][IoT WebSocket 协议 {} 服务器停止失败]", getId(), e);
+                log.error("[stop0][IoT WebSocket 协议({}) 服务器停止失败]", getId(), e);
             }
             httpServer = null;
         }
@@ -195,14 +199,14 @@ public class IotWebSocketProtocol implements IotProtocol {
         if (vertx != null) {
             try {
                 vertx.close().result();
-                log.info("[stop][IoT WebSocket 协议 {} Vertx 已关闭]", getId());
+                log.info("[stop0][IoT WebSocket 协议({}) Vertx 已关闭]", getId());
             } catch (Exception e) {
-                log.error("[stop][IoT WebSocket 协议 {} Vertx 关闭失败]", getId(), e);
+                log.error("[stop0][IoT WebSocket 协议({}) Vertx 关闭失败]", getId(), e);
             }
             vertx = null;
         }
         running = false;
-        log.info("[stop][IoT WebSocket 协议 {} 已停止]", getId());
+        log.info("[stop0][IoT WebSocket 协议({}) 已停止]", getId());
     }
 
 }

@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.module.erp.dal.dataobject.sale.ErpSaleReturnItemDO;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.math.BigDecimal;
@@ -30,14 +31,22 @@ public interface ErpSaleReturnItemMapper extends BaseMapperX<ErpSaleReturnItemDO
         return selectList(ErpSaleReturnItemDO::getReturnId, returnIds);
     }
 
-    default int deleteByReturnId(Long returnId) {
+    default int deleteListByReturnId(Long returnId) {
         return delete(ErpSaleReturnItemDO::getReturnId, returnId);
     }
 
+    default int updateForSave(ErpSaleReturnItemDO updateObj) {
+        return update(updateObj, new LambdaUpdateWrapper<ErpSaleReturnItemDO>()
+                .set(updateObj.getTaxPercent() == null, ErpSaleReturnItemDO::getTaxPercent, null)
+                .set(updateObj.getTaxPrice() == null, ErpSaleReturnItemDO::getTaxPrice, null)
+                .set(updateObj.getRemark() == null, ErpSaleReturnItemDO::getRemark, null)
+                .eq(ErpSaleReturnItemDO::getId, updateObj.getId()));
+    }
+
     /**
-     * 基于销售订单编号，查询每个销售订单项的退货数量之和
+     * 基于销售退货编号数组，查询每个销售订单项的退货数量之和
      *
-     * @param returnIds 出库订单项编号数组
+     * @param returnIds 销售退货编号数组
      * @return key：销售订单项编号；value：退货数量之和
      */
     default Map<Long, BigDecimal> selectOrderItemCountSumMapByReturnIds(Collection<Long> returnIds) {

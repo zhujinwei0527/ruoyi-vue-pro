@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.mes.dal.mysql.wm.packages.MesWmPackageMapper;
 import cn.iocoder.yudao.module.mes.enums.wm.BarcodeBizTypeEnum;
 import cn.iocoder.yudao.module.mes.enums.wm.MesWmPackageStatusEnum;
 import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -156,7 +157,11 @@ public class MesWmPackageServiceImpl implements MesWmPackageService {
 
     // ========== 校验方法 ==========
 
-    private MesWmPackageDO validatePackageExists(Long id) {
+    /**
+     * 校验装箱单存在
+     */
+    @VisibleForTesting
+    MesWmPackageDO validatePackageExists(Long id) {
         MesWmPackageDO packageDO = packageMapper.selectById(id);
         if (packageDO == null) {
             throw exception(WM_PACKAGE_NOT_EXISTS);
@@ -164,7 +169,11 @@ public class MesWmPackageServiceImpl implements MesWmPackageService {
         return packageDO;
     }
 
-    private MesWmPackageDO validatePackageExistsAndDraft(Long id) {
+    /**
+     * 校验装箱单存在，且为草稿状态
+     */
+    @VisibleForTesting
+    MesWmPackageDO validatePackageExistsAndDraft(Long id) {
         MesWmPackageDO packageDO = validatePackageExists(id);
         if (ObjUtil.notEqual(MesWmPackageStatusEnum.PREPARE.getStatus(), packageDO.getStatus())) {
             throw exception(WM_PACKAGE_STATUS_NOT_PREPARE);
@@ -172,7 +181,11 @@ public class MesWmPackageServiceImpl implements MesWmPackageService {
         return packageDO;
     }
 
-    private void validateCodeUnique(Long id, String code) {
+    /**
+     * 校验装箱单编码唯一
+     */
+    @VisibleForTesting
+    void validateCodeUnique(Long id, String code) {
         MesWmPackageDO packageDO = packageMapper.selectByCode(code);
         if (packageDO == null) {
             return;
@@ -188,7 +201,8 @@ public class MesWmPackageServiceImpl implements MesWmPackageService {
      * @param parentId 父箱 ID
      * @param child    子箱 DO
      */
-    private void validateAddChildPackage(Long parentId, MesWmPackageDO child) {
+    @VisibleForTesting
+    void validateAddChildPackage(Long parentId, MesWmPackageDO child) {
         // 1. 不能将自己作为子箱
         if (ObjUtil.equal(parentId, child.getId())) {
             throw exception(WM_PACKAGE_PARENT_SELF);

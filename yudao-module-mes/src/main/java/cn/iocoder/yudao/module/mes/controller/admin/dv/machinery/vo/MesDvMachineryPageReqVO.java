@@ -1,17 +1,15 @@
 package cn.iocoder.yudao.module.mes.controller.admin.dv.machinery.vo;
 
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
+import cn.iocoder.yudao.framework.common.validation.InEnum;
+import cn.iocoder.yudao.module.mes.enums.dv.MesDvMachineryStatusEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 
 import java.util.Set;
 
 @Schema(description = "管理后台 - MES 设备台账分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class MesDvMachineryPageReqVO extends PageParam {
 
     @Schema(description = "设备编码", example = "EQ-001")
@@ -32,7 +30,8 @@ public class MesDvMachineryPageReqVO extends PageParam {
     @Schema(description = "所属车间编号", example = "200")
     private Long workshopId;
 
-    @Schema(description = "设备状态", example = "1")
+    @Schema(description = "设备状态，参见 MesDvMachineryStatusEnum 枚举", example = "1")
+    @InEnum(MesDvMachineryStatusEnum.class)
     private Integer status;
 
 }

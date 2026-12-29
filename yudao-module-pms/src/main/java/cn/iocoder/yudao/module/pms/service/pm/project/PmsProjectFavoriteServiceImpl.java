@@ -20,6 +20,7 @@ public class PmsProjectFavoriteServiceImpl implements PmsProjectFavoriteService 
 
     @Resource
     private PmsProjectFavoriteMapper favoriteMapper;
+
     @Resource
     private PmsProjectMemberService projectMemberService;
 
@@ -54,7 +55,7 @@ public class PmsProjectFavoriteServiceImpl implements PmsProjectFavoriteService 
 
     @Override
     public void deleteProjectFavoriteListByProjectId(Long projectId) {
-        favoriteMapper.deleteByProjectIds(Collections.singleton(projectId));
+        favoriteMapper.deleteListByProjectIds(Collections.singleton(projectId));
     }
 
 }

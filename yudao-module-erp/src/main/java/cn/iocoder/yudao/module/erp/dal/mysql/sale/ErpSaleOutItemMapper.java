@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.module.erp.dal.dataobject.sale.ErpSaleOutItemDO;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.math.BigDecimal;
@@ -30,14 +31,22 @@ public interface ErpSaleOutItemMapper extends BaseMapperX<ErpSaleOutItemDO> {
         return selectList(ErpSaleOutItemDO::getOutId, outIds);
     }
 
-    default int deleteByOutId(Long outId) {
+    default int deleteListByOutId(Long outId) {
         return delete(ErpSaleOutItemDO::getOutId, outId);
     }
 
+    default int updateForSave(ErpSaleOutItemDO updateObj) {
+        return update(updateObj, new LambdaUpdateWrapper<ErpSaleOutItemDO>()
+                .set(updateObj.getTaxPercent() == null, ErpSaleOutItemDO::getTaxPercent, null)
+                .set(updateObj.getTaxPrice() == null, ErpSaleOutItemDO::getTaxPrice, null)
+                .set(updateObj.getRemark() == null, ErpSaleOutItemDO::getRemark, null)
+                .eq(ErpSaleOutItemDO::getId, updateObj.getId()));
+    }
+
     /**
-     * 基于销售订单编号，查询每个销售订单项的出库数量之和
+     * 基于销售出库编号数组，查询每个销售订单项的出库数量之和
      *
-     * @param outIds 出库订单项编号数组
+     * @param outIds 销售出库编号数组
      * @return key：销售订单项编号；value：出库数量之和
      */
     default Map<Long, BigDecimal> selectOrderItemCountSumMapByOutIds(Collection<Long> outIds) {

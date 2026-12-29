@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.wms.enums.md.WmsMerchantTypeEnum;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * WMS 往来企业 DO
@@ -15,8 +18,6 @@ import lombok.*;
 @TableName("wms_merchant")
 @KeySequence("wms_merchant_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

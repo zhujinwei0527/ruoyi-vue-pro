@@ -58,8 +58,12 @@ public interface MesWmMaterialStockMapper extends BaseMapperX<MesWmMaterialStock
         return selectCount(MesWmMaterialStockDO::getAreaId, areaId);
     }
 
-    default List<MesWmMaterialStockDO> selectListByIds(Collection<Long> ids) {
-        return selectByIds(ids);
+    default MesWmMaterialStockDO selectByIdForUpdate(Long id) {
+        return selectOneForUpdate(MesWmMaterialStockDO::getId, id);
+    }
+
+    default List<MesWmMaterialStockDO> selectListByIdsForUpdate(Collection<Long> ids) {
+        return selectListForUpdate(MesWmMaterialStockDO::getId, ids);
     }
 
     default void updateByIds(Collection<Long> ids, MesWmMaterialStockDO updateObj) {
@@ -75,10 +79,10 @@ public interface MesWmMaterialStockMapper extends BaseMapperX<MesWmMaterialStock
      * @param checkFlag 是否校验库存充足（为 true 时扣减不允许变为负数）
      * @return 影响行数
      */
-    default int updateQuantity(Long id, BigDecimal count, boolean checkFlag) {
+    default int updateQuantityIncr(Long id, BigDecimal count, boolean checkFlag) {
         LambdaUpdateWrapper<MesWmMaterialStockDO> updateWrapper = new LambdaUpdateWrapper<MesWmMaterialStockDO>()
                 .eq(MesWmMaterialStockDO::getId, id)
-                .setSql("quantity = quantity + " + count);
+                .setIncrBy(MesWmMaterialStockDO::getQuantity, count);
         if (checkFlag && count.compareTo(BigDecimal.ZERO) < 0) {
             updateWrapper.ge(MesWmMaterialStockDO::getQuantity, count.abs()); // CAS 防负库存
         }

@@ -8,8 +8,6 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,8 +20,6 @@ import java.util.List;
 @TableName(value = "promotion_seckill_activity", autoResultMap = true)
 @KeySequence("promotion_seckill_activity_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class SeckillActivityDO extends BaseDO {
 
     /**
@@ -32,7 +28,7 @@ public class SeckillActivityDO extends BaseDO {
     @TableId
     private Long id;
     /**
-     * 秒杀活动商品
+     * 商品 SPU 编号
      */
     private Long spuId;
     /**
@@ -42,7 +38,7 @@ public class SeckillActivityDO extends BaseDO {
     /**
      * 活动状态
      *
-     * 枚举 {@link CommonStatusEnum 对应的类}
+     * 枚举 {@link CommonStatusEnum}
      */
     private Integer status;
     /**
@@ -62,7 +58,9 @@ public class SeckillActivityDO extends BaseDO {
      */
     private Integer sort;
     /**
-     * 秒杀时段 id
+     * 秒杀时段编号数组
+     *
+     * 关联 {@link SeckillConfigDO#getId()}
      */
     @TableField(typeHandler = LongListTypeHandler.class)
     private List<Long> configIds;
@@ -72,7 +70,7 @@ public class SeckillActivityDO extends BaseDO {
      */
     private Integer totalLimitCount;
     /**
-     * 单次限够数量
+     * 单次限购数量
      */
     private Integer singleLimitCount;
 

@@ -13,7 +13,12 @@ import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.framework.common.util.validation.ValidationUtils;
 import cn.iocoder.yudao.framework.tenant.core.aop.TenantIgnore;
 import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
-import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.*;
+import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.IotDeviceAuthInfoRespVO;
+import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.IotDeviceImportExcelVO;
+import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.IotDeviceImportRespVO;
+import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.IotDevicePageReqVO;
+import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.IotDeviceSaveReqVO;
+import cn.iocoder.yudao.module.iot.controller.admin.device.vo.device.IotDeviceUpdateGroupReqVO;
 import cn.iocoder.yudao.module.iot.core.biz.dto.IotDeviceAuthReqDTO;
 import cn.iocoder.yudao.module.iot.core.biz.dto.IotSubDeviceRegisterFullReqDTO;
 import cn.iocoder.yudao.module.iot.core.enums.IotDeviceMessageMethodEnum;
@@ -37,7 +42,9 @@ import cn.iocoder.yudao.module.iot.dal.mysql.device.IotDeviceMapper;
 import cn.iocoder.yudao.module.iot.dal.redis.RedisKeyConstants;
 import cn.iocoder.yudao.module.iot.enums.product.IotProductDeviceTypeEnum;
 import cn.iocoder.yudao.module.iot.service.device.message.IotDeviceMessageService;
+import cn.iocoder.yudao.module.iot.service.device.shadow.IotDeviceShadowService;
 import cn.iocoder.yudao.module.iot.service.product.IotProductService;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -52,10 +59,20 @@ import javax.annotation.Resource;
 import javax.validation.ConstraintViolationException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertList;
+import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
 import static cn.iocoder.yudao.module.iot.enums.ErrorCodeConstants.*;
 import static java.util.Collections.singletonList;
 
@@ -81,6 +98,9 @@ public class IotDeviceServiceImpl implements IotDeviceService {
     @Resource
     @Lazy // 延迟加载，解决循环依赖
     private IotDeviceMessageService deviceMessageService;
+    @Resource
+    @Lazy // 延迟加载，解决循环依赖
+    private IotDeviceShadowService deviceShadowService;
 
     private IotDeviceServiceImpl getSelf() {
         return SpringUtil.getBean(getClass());
@@ -91,6 +111,12 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         return createDevice0(createReqVO).getId();
     }
 
+    /**
+     * 创建设备，返回完整的设备对象：后台创建和设备动态注册共用
+     *
+     * @param createReqVO 创建信息
+     * @return 设备
+     */
     private IotDeviceDO createDevice0(IotDeviceSaveReqVO createReqVO) {
         // 1.1 校验产品是否存在
         IotProductDO product = productService.getProduct(createReqVO.getProductId());
@@ -101,7 +127,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         validateCreateDeviceParam(product.getProductKey(), createReqVO.getDeviceName(),
                 createReqVO.getGatewayId(), product);
         // 1.3 校验分组存在
-        deviceGroupService.validateDeviceGroupExists(createReqVO.getGroupIds());
+        deviceGroupService.validateDeviceGroupList(createReqVO.getGroupIds());
         // 1.4 校验设备序列号全局唯一
         validateSerialNumberUnique(createReqVO.getSerialNumber(), null);
 
@@ -112,7 +138,16 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         return device;
     }
 
-    private void validateCreateDeviceParam(String productKey, String deviceName,
+    /**
+     * 校验创建设备的参数：同一产品下设备名称唯一（跨租户校验），子设备指定了网关时网关必须合法
+     *
+     * @param productKey 产品标识
+     * @param deviceName 设备名称
+     * @param gatewayId  网关设备编号，可为空
+     * @param product    产品
+     */
+    @VisibleForTesting
+    void validateCreateDeviceParam(String productKey, String deviceName,
                                            Long gatewayId, IotProductDO product) {
         // 校验设备名称在同一产品下是否唯一
         TenantUtils.executeIgnore(() -> {
@@ -133,7 +168,8 @@ public class IotDeviceServiceImpl implements IotDeviceService {
      * @param serialNumber 设备序列号
      * @param excludeId 排除的设备编号（用于更新时排除自身）
      */
-    private void validateSerialNumberUnique(String serialNumber, Long excludeId) {
+    @VisibleForTesting
+    void validateSerialNumberUnique(String serialNumber, Long excludeId) {
         if (StrUtil.isBlank(serialNumber)) {
             return;
         }
@@ -143,6 +179,12 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         }
     }
 
+    /**
+     * 初始化设备：带上产品的冗余字段，生成设备密钥，状态为未激活
+     *
+     * @param device  设备
+     * @param product 产品
+     */
     private void initDevice(IotDeviceDO device, IotProductDO product) {
         device.setProductId(product.getId()).setProductKey(product.getProductKey())
                 .setDeviceType(product.getDeviceType())
@@ -150,6 +192,11 @@ public class IotDeviceServiceImpl implements IotDeviceService {
                 .setState(IotDeviceStateEnum.INACTIVE.getState()); // 默认未激活
     }
 
+    /**
+     * 生成设备密钥
+     *
+     * @return 设备密钥
+     */
     private String generateDeviceSecret() {
         return IdUtil.fastSimpleUUID();
     }
@@ -165,7 +212,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
             validateGatewayDeviceExists(updateReqVO.getGatewayId());
         }
         // 1.3 校验分组存在
-        deviceGroupService.validateDeviceGroupExists(updateReqVO.getGroupIds());
+        deviceGroupService.validateDeviceGroupList(updateReqVO.getGroupIds());
         // 1.4 校验设备序列号全局唯一
         validateSerialNumberUnique(updateReqVO.getSerialNumber(), updateReqVO.getId());
 
@@ -179,24 +226,25 @@ public class IotDeviceServiceImpl implements IotDeviceService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateDeviceGroup(IotDeviceUpdateGroupReqVO updateReqVO) {
+    public void updateDeviceListGroup(IotDeviceUpdateGroupReqVO updateReqVO) {
         // 1.1 校验设备存在
         List<IotDeviceDO> devices = deviceMapper.selectByIds(updateReqVO.getIds());
         if (CollUtil.isEmpty(devices)) {
             return;
         }
         // 1.2 校验分组存在
-        deviceGroupService.validateDeviceGroupExists(updateReqVO.getGroupIds());
+        deviceGroupService.validateDeviceGroupList(updateReqVO.getGroupIds());
 
-        // 3. 更新设备分组
+        // 2. 更新设备分组
         deviceMapper.updateBatch(convertList(devices, device -> new IotDeviceDO()
                 .setId(device.getId()).setGroupIds(updateReqVO.getGroupIds())));
 
-        // 4. 清空对应缓存
+        // 3. 清空对应缓存
         deleteDeviceCache(devices);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteDevice(Long id) {
         // 1.1 校验存在
         IotDeviceDO device = validateDeviceExists(id);
@@ -209,7 +257,10 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         // 2. 删除设备
         deviceMapper.deleteById(id);
 
-        // 3. 清空对应缓存
+        // 3. 级联删除影子
+        deviceShadowService.deleteShadowByDeviceId(id);
+
+        // 4. 清空对应缓存（事务提交后生效）
         deleteDeviceCache(device);
     }
 
@@ -232,10 +283,12 @@ public class IotDeviceServiceImpl implements IotDeviceService {
             }
         }
 
-        // 2. 删除设备
+        // 2.1 删除设备
         deviceMapper.deleteByIds(ids);
+        // 2.2 级联删除影子
+        ids.forEach(deviceShadowService::deleteShadowByDeviceId);
 
-        // 3. 清空对应缓存
+        // 3. 清空对应缓存（事务提交后生效）
         deleteDeviceCache(devices);
     }
 
@@ -262,7 +315,8 @@ public class IotDeviceServiceImpl implements IotDeviceService {
      *
      * @param id 设备 ID
      */
-    private void validateGatewayDeviceExists(Long id) {
+    @VisibleForTesting
+    void validateGatewayDeviceExists(Long id) {
         IotDeviceDO device = deviceMapper.selectById(id);
         if (device == null) {
             throw exception(DEVICE_GATEWAY_NOT_EXISTS);
@@ -312,61 +366,54 @@ public class IotDeviceServiceImpl implements IotDeviceService {
     }
 
     @Override
-    public void updateDeviceState(IotDeviceDO device, Integer state) {
-        // 1. 更新状态和时间
-        IotDeviceDO updateObj = new IotDeviceDO().setId(device.getId()).setState(state);
-        if (device.getOnlineTime() == null
-                && Objects.equals(state, IotDeviceStateEnum.ONLINE.getState())) {
-            updateObj.setActiveTime(LocalDateTime.now());
+    public boolean updateDeviceState(IotDeviceDO device, Integer state, LocalDateTime time, boolean refresh) {
+        // 1.0 事件时间按秒比较、存储：时间字段是秒级精度（例如说 MySQL DATETIME 会把毫秒四舍五入），
+        // 否则 .600 的离线存成下一秒后，同一秒内 .800 的重连会被误判为迟到。同一秒内的先后，按处理顺序决定
+        time = time.truncatedTo(ChronoUnit.SECONDS);
+        // 1.1 条件更新状态：只有真的从“不在线”变“在线”（或反之），才算状态变化
+        boolean online = Objects.equals(state, IotDeviceStateEnum.ONLINE.getState());
+        int changed = online ? deviceMapper.updateStateOnline(device.getId(), time)
+                : deviceMapper.updateStateOffline(device.getId(), time);
+        // 1.2 状态未变化：只推进时间水位，不算状态变化（不触发规则，不联动）
+        int refreshed = 0;
+        if (changed == 0) {
+            if (online) {
+                refreshed = refresh ? deviceMapper.updateOnlineTime(device.getId(), time) : 0;
+            } else {
+                refreshed = deviceMapper.updateOfflineTime(device.getId(), time);
+            }
         }
-        if (Objects.equals(state, IotDeviceStateEnum.ONLINE.getState())) {
-            updateObj.setOnlineTime(LocalDateTime.now());
-        } else if (Objects.equals(state, IotDeviceStateEnum.OFFLINE.getState())) {
-            updateObj.setOfflineTime(LocalDateTime.now());
-        }
-        deviceMapper.updateById(updateObj);
 
-        // 2. 清空对应缓存
-        deleteDeviceCache(device);
-
-        // 3. 网关设备下线时，联动所有子设备下线
-        if (Objects.equals(state, IotDeviceStateEnum.OFFLINE.getState())
-                && IotProductDeviceTypeEnum.isGateway(device.getDeviceType())) {
-            handleGatewayOffline(device);
+        // 2. 清空对应缓存（事务内调用时，提交后生效）
+        if (changed + refreshed > 0) {
+            deleteDeviceCache(device);
         }
+        // 说明：网关下线联动子设备，不在这里执行；由状态消息的处理，在状态事务提交后调用 handleGatewayOffline
+        return changed > 0;
     }
 
-    /**
-     * 处理网关下线，联动所有子设备下线
-     *
-     * @param gatewayDevice 网关设备
-     */
-    private void handleGatewayOffline(IotDeviceDO gatewayDevice) {
+    @Override
+    public void handleGatewayOffline(IotDeviceDO gatewayDevice, LocalDateTime offlineTime) {
         List<IotDeviceDO> subDevices = deviceMapper.selectListByGatewayId(gatewayDevice.getId());
         if (CollUtil.isEmpty(subDevices)) {
             return;
         }
         for (IotDeviceDO subDevice : subDevices) {
-            if (Objects.equals(subDevice.getState(), IotDeviceStateEnum.ONLINE.getState())) {
-                try {
-                    updateDeviceState(subDevice, IotDeviceStateEnum.OFFLINE.getState());
-                    log.info("[handleGatewayOffline][网关({}/{}) 下线，子设备({}/{}) 联动下线]",
-                            gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
-                            subDevice.getProductKey(), subDevice.getDeviceName());
-                } catch (Exception ex) {
-                    log.error("[handleGatewayOffline][子设备({}/{}) 下线失败]",
-                            subDevice.getProductKey(), subDevice.getDeviceName(), ex);
-                }
+            if (IotDeviceStateEnum.isNotOnline(subDevice.getState())) {
+                continue;
+            }
+            // 为什么不直接更新状态呢？因为通过 IotDeviceMessage 可以经过一系列的处理，例如说记录日志、规则引擎等等
+            // 事件时间使用网关离线的时间：迟到的网关离线，不会把已经重连的子设备踢下线
+            try {
+                deviceMessageService.sendDeviceMessage(IotDeviceMessage.buildStateOffline(), subDevice, null, offlineTime);
+                log.info("[handleGatewayOffline][网关 productKey({}) deviceName({}) 下线，子设备 productKey({}) deviceName({}) 联动下线]",
+                        gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
+                        subDevice.getProductKey(), subDevice.getDeviceName());
+            } catch (Exception ex) {
+                log.error("[handleGatewayOffline][子设备 productKey({}) deviceName({}) 下线失败]",
+                        subDevice.getProductKey(), subDevice.getDeviceName(), ex);
             }
         }
-    }
-
-    @Override
-    public void updateDeviceState(Long id, Integer state) {
-        // 校验存在
-        IotDeviceDO device = validateDeviceExists(id);
-        // 执行更新
-        updateDeviceState(device, state);
     }
 
     @Override
@@ -380,8 +427,16 @@ public class IotDeviceServiceImpl implements IotDeviceService {
     }
 
     @Override
+    public Map<Long, Long> getDeviceCountMapByGroupIds(Collection<Long> groupIds) {
+        if (CollUtil.isEmpty(groupIds)) {
+            return Collections.emptyMap();
+        }
+        return deviceMapper.selectDeviceCountMapByGroupIds(groupIds);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class) // 添加事务，异常则回滚所有导入
-    public IotDeviceImportRespVO importDevice(List<IotDeviceImportExcelVO> importDevices, boolean updateSupport) {
+    public IotDeviceImportRespVO importDeviceList(List<IotDeviceImportExcelVO> importDevices, boolean updateSupport) {
         // 1. 参数校验
         if (CollUtil.isEmpty(importDevices)) {
             throw exception(DEVICE_IMPORT_LIST_IS_EMPTY);
@@ -458,15 +513,30 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         return BeanUtils.toBean(authInfo, IotDeviceAuthInfoRespVO.class);
     }
 
+    /**
+     * 清空设备缓存：经代理调用 {@link #deleteDeviceCache0(IotDeviceDO)}，让缓存注解生效
+     *
+     * @param device 设备
+     */
     private void deleteDeviceCache(IotDeviceDO device) {
         // 保证 Spring AOP 触发
         getSelf().deleteDeviceCache0(device);
     }
 
+    /**
+     * 批量清空设备缓存
+     *
+     * @param devices 设备列表
+     */
     private void deleteDeviceCache(List<IotDeviceDO> devices) {
         devices.forEach(this::deleteDeviceCache);
     }
 
+    /**
+     * 清空设备缓存的实际入口：同时清除按编号、按 productKey + deviceName 两个缓存键。方法体为空，由缓存注解完成
+     *
+     * @param device 设备
+     */
     @SuppressWarnings("unused")
     @Caching(evict = {
         @CacheEvict(value = RedisKeyConstants.DEVICE, key = "#device.id"),
@@ -495,7 +565,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         if (StrUtil.isBlank(productKey) || CollUtil.isEmpty(deviceNames)) {
             return Collections.emptyList();
         }
-        return deviceMapper.selectByProductKeyAndDeviceNames(productKey, deviceNames);
+        return deviceMapper.selectListByProductKeyAndDeviceNames(productKey, deviceNames);
     }
 
     @Override
@@ -503,30 +573,30 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         // 1. 校验设备是否存在
         IotDeviceIdentity deviceInfo = IotDeviceAuthUtils.parseUsername(authReqDTO.getUsername());
         if (deviceInfo == null) {
-            log.error("[authDevice][认证失败，username({}) 格式不正确]", authReqDTO.getUsername());
+            log.warn("[authDevice][认证失败，username({}) 格式不正确]", authReqDTO.getUsername());
             return false;
         }
         String deviceName = deviceInfo.getDeviceName();
         String productKey = deviceInfo.getProductKey();
         IotDeviceDO device = getSelf().getDeviceFromCache(productKey, deviceName);
         if (device == null) {
-            log.warn("[authDevice][设备({}/{}) 不存在]", productKey, deviceName);
+            log.warn("[authDevice][设备 productKey({}) deviceName({}) 不存在]", productKey, deviceName);
             return false;
         }
 
         // 2. 校验密码
         IotDeviceAuthReqDTO authInfo = IotDeviceAuthUtils.getAuthInfo(productKey, deviceName, device.getDeviceSecret());
         if (ObjUtil.notEqual(authInfo.getPassword(), authReqDTO.getPassword())) {
-            log.error("[authDevice][设备({}/{}) 密码不正确]", productKey, deviceName);
+            log.warn("[authDevice][设备 productKey({}) deviceName({}) 密码不正确]", productKey, deviceName);
             return false;
         }
         return true;
     }
 
     @Override
-    public List<IotDeviceDO> validateDeviceListExists(Collection<Long> ids) {
+    public List<IotDeviceDO> validateDeviceList(Collection<Long> ids) {
         List<IotDeviceDO> devices = getDeviceList(ids);
-        if (devices.size() != ids.size()) {
+        if (!convertSet(devices, IotDeviceDO::getId).containsAll(ids)) {
             throw exception(DEVICE_NOT_EXISTS);
         }
         return devices;
@@ -581,7 +651,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         // 1.2 校验每个设备是否可绑定
         List<IotDeviceDO> devices = deviceMapper.selectByIds(subIds);
         for (IotDeviceDO device : devices) {
-            checkSubDeviceCanBind(device, gatewayId);
+            validateSubDeviceCanBind(device, gatewayId);
         }
 
         // 2. 批量更新数据库
@@ -596,7 +666,14 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         sendTopoChangeNotify(gatewayId, IotDeviceTopoChangeReqDTO.STATUS_CREATE, devices);
     }
 
-    private void checkSubDeviceCanBind(IotDeviceDO device, Long gatewayId) {
+    /**
+     * 校验子设备可以绑定到指定网关：必须是网关子设备，且没有绑定到其它网关
+     *
+     * @param device    子设备
+     * @param gatewayId 网关设备编号
+     */
+    @VisibleForTesting
+    void validateSubDeviceCanBind(IotDeviceDO device, Long gatewayId) {
         if (!IotProductDeviceTypeEnum.isGatewaySub(device.getDeviceType())) {
             throw exception(DEVICE_NOT_GATEWAY_SUB, device.getProductKey(), device.getDeviceName());
         }
@@ -620,7 +697,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         }
 
         // 2. 批量更新数据库（将 gatewayId 设置为 null）
-        deviceMapper.updateGatewayIdBatch(convertList(devices, IotDeviceDO::getId), null);
+        deviceMapper.updateGatewayIdByIds(convertList(devices, IotDeviceDO::getId), null);
 
         // 3. 清空对应缓存
         deleteDeviceCache(devices);
@@ -660,7 +737,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
                 IotDeviceDO subDevice = addDeviceTopo(gatewayDevice, subDeviceAuth);
                 addedSubDevices.add(new IotDeviceIdentity(subDevice.getProductKey(), subDevice.getDeviceName()));
             } catch (Exception ex) {
-                log.warn("[handleTopoAddMessage][网关({}/{}) 添加子设备失败，message={}]",
+                log.warn("[handleTopoAddMessage][网关 productKey({}) deviceName({}) 添加子设备失败，message({})]",
                         gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(), message, ex);
             }
         }
@@ -669,6 +746,13 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         return addedSubDevices;
     }
 
+    /**
+     * 添加一条拓扑关系：校验子设备的认证信息后，把它绑定到网关
+     *
+     * @param gatewayDevice 网关设备
+     * @param subDeviceAuth 子设备的认证信息
+     * @return 子设备
+     */
     private IotDeviceDO addDeviceTopo(IotDeviceDO gatewayDevice, IotDeviceAuthReqDTO subDeviceAuth) {
         // 1.1 解析子设备信息
         IotDeviceIdentity subDeviceInfo = IotDeviceAuthUtils.parseUsername(subDeviceAuth.getUsername());
@@ -685,11 +769,11 @@ public class IotDeviceServiceImpl implements IotDeviceService {
             throw exception(DEVICE_NOT_EXISTS);
         }
         // 1.4 校验子设备类型
-        checkSubDeviceCanBind(subDevice, gatewayDevice.getId());
+        validateSubDeviceCanBind(subDevice, gatewayDevice.getId());
 
         // 2. 更新数据库
         deviceMapper.updateById(new IotDeviceDO().setId(subDevice.getId()).setGatewayId(gatewayDevice.getId()));
-        log.info("[addDeviceTopo][网关({}/{}) 绑定子设备({}/{})]",
+        log.info("[addDeviceTopo][网关 productKey({}) deviceName({}) 绑定子设备 productKey({}) deviceName({})]",
                 gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
                 subDevice.getProductKey(), subDevice.getDeviceName());
 
@@ -717,7 +801,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
                 deleteDeviceTopo(gatewayDevice, subDeviceIdentity);
                 deletedSubDevices.add(subDeviceIdentity);
             } catch (Exception ex) {
-                log.warn("[handleTopoDeleteMessage][网关({}/{}) 删除子设备失败，productKey={}, deviceName={}]",
+                log.warn("[handleTopoDeleteMessage][网关 productKey({}) deviceName({}) 删除子设备 productKey({}) deviceName({}) 失败]",
                         gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
                         subDeviceIdentity.getProductKey(), subDeviceIdentity.getDeviceName(), ex);
             }
@@ -727,6 +811,12 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         return deletedSubDevices;
     }
 
+    /**
+     * 删除一条拓扑关系：子设备必须绑定在该网关下。解绑后，在线的子设备会联动下线
+     *
+     * @param gatewayDevice     网关设备
+     * @param subDeviceIdentity 子设备的身份标识
+     */
     private void deleteDeviceTopo(IotDeviceDO gatewayDevice, IotDeviceIdentity subDeviceIdentity) {
         // 1.1 获取子设备
         IotDeviceDO subDevice = getSelf().getDeviceFromCache(subDeviceIdentity.getProductKey(), subDeviceIdentity.getDeviceName());
@@ -740,17 +830,17 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         }
 
         // 2. 更新数据库（将 gatewayId 设置为 null）
-        deviceMapper.updateGatewayIdBatch(singletonList(subDevice.getId()), null);
-        log.info("[deleteDeviceTopo][网关({}/{}) 解绑子设备({}/{})]",
+        deviceMapper.updateGatewayIdByIds(singletonList(subDevice.getId()), null);
+        log.info("[deleteDeviceTopo][网关 productKey({}) deviceName({}) 解绑子设备 productKey({}) deviceName({})]",
                 gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
                 subDevice.getProductKey(), subDevice.getDeviceName());
 
         // 3. 清空对应缓存
         deleteDeviceCache(subDevice);
 
-        // 4. 子设备下线
-        if (Objects.equals(subDevice.getState(), IotDeviceStateEnum.ONLINE.getState())) {
-            updateDeviceState(subDevice, IotDeviceStateEnum.OFFLINE.getState());
+        // 4. 子设备下线：发送离线消息，经过日志、规则引擎等处理；事件时间为解绑时刻
+        if (IotDeviceStateEnum.isOnline(subDevice.getState())) {
+            deviceMessageService.sendDeviceMessage(IotDeviceMessage.buildStateOffline(), subDevice, null, LocalDateTime.now());
         }
     }
 
@@ -797,11 +887,11 @@ public class IotDeviceServiceImpl implements IotDeviceService {
 
             // 2.2 发送消息
             deviceMessageService.sendDeviceMessage(notifyMessage, gatewayDevice);
-            log.info("[sendTopoChangeNotify][网关({}/{}) 发送拓扑变更通知成功，status={}, subDevices={}]",
+            log.info("[sendTopoChangeNotify][网关 productKey({}) deviceName({}) 发送拓扑变更通知成功，status({}) subDevices({})]",
                     gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
                     status, subList);
         } catch (Exception ex) {
-            log.error("[sendTopoChangeNotify][网关({}/{}) 发送拓扑变更通知失败，status={}]",
+            log.error("[sendTopoChangeNotify][网关 productKey({}) deviceName({}) 发送拓扑变更通知失败，status({})]",
                     gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(), status, ex);
         }
     }
@@ -848,6 +938,9 @@ public class IotDeviceServiceImpl implements IotDeviceService {
     public List<IotSubDeviceRegisterRespDTO> registerSubDevices(IotSubDeviceRegisterFullReqDTO reqDTO) {
         // 1. 校验网关设备
         IotDeviceDO gatewayDevice = getSelf().getDeviceFromCache(reqDTO.getGatewayProductKey(), reqDTO.getGatewayDeviceName());
+        if (gatewayDevice == null) {
+            throw exception(DEVICE_NOT_EXISTS);
+        }
 
         // 2. 遍历注册每个子设备
         return TenantUtils.execute(gatewayDevice.getTenantId(), () ->
@@ -866,6 +959,13 @@ public class IotDeviceServiceImpl implements IotDeviceService {
         return registerSubDevices0(gatewayDevice, subDevices);
     }
 
+    /**
+     * 批量注册子设备：单个子设备注册失败只记录日志，不影响其它子设备
+     *
+     * @param gatewayDevice 网关设备
+     * @param subDevices    子设备列表
+     * @return 注册成功的子设备
+     */
     private List<IotSubDeviceRegisterRespDTO> registerSubDevices0(IotDeviceDO gatewayDevice,
                                                                    List<IotSubDeviceRegisterReqDTO> subDevices) {
         // 1.1 校验网关设备
@@ -888,13 +988,20 @@ public class IotDeviceServiceImpl implements IotDeviceService {
                 results.add(new IotSubDeviceRegisterRespDTO(
                         subDevice.getProductKey(), subDevice.getDeviceName(), device.getDeviceSecret()));
             } catch (Exception ex) {
-                log.error("[registerSubDevices0][子设备({}/{}) 注册失败]",
+                log.error("[registerSubDevices0][子设备 productKey({}) deviceName({}) 注册失败]",
                         subDevice.getProductKey(), subDevice.getDeviceName(), ex);
             }
         }
         return results;
     }
 
+    /**
+     * 注册单个子设备：设备必须已预先创建；尚未绑定网关时，绑定到当前网关
+     *
+     * @param gatewayDevice 网关设备
+     * @param params        子设备的注册信息
+     * @return 子设备
+     */
     private IotDeviceDO registerSubDevice0(IotDeviceDO gatewayDevice, IotSubDeviceRegisterReqDTO params) {
         // 1.1 校验产品
         IotProductDO product = productService.getProductByProductKey(params.getProductKey());
@@ -922,7 +1029,7 @@ public class IotDeviceServiceImpl implements IotDeviceService {
             deviceMapper.updateById(new IotDeviceDO().setId(existDevice.getId()).setGatewayId(gatewayDevice.getId()));
             // 2.2 清空对应缓存
             deleteDeviceCache(existDevice);
-            log.info("[registerSubDevice][网关({}/{}) 绑定子设备({}/{})]",
+            log.info("[registerSubDevice0][网关 productKey({}) deviceName({}) 绑定子设备 productKey({}) deviceName({})]",
                     gatewayDevice.getProductKey(), gatewayDevice.getDeviceName(),
                     existDevice.getProductKey(), existDevice.getDeviceName());
         }

@@ -14,6 +14,7 @@ import cn.iocoder.yudao.module.mes.dal.mysql.wm.outsourceissue.MesWmOutsourceIss
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
 import cn.iocoder.yudao.module.mes.service.pro.workorder.MesProWorkOrderBomService;
 import cn.iocoder.yudao.module.mes.service.wm.batch.MesWmBatchService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -41,7 +42,7 @@ public class MesWmOutsourceIssueLineServiceImpl implements MesWmOutsourceIssueLi
     @Resource
     private MesWmOutsourceIssueDetailService outsourceIssueDetailService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmOutsourceIssueService outsourceIssueService;
     @Resource
     private MesMdItemService itemService;
@@ -108,13 +109,21 @@ public class MesWmOutsourceIssueLineServiceImpl implements MesWmOutsourceIssueLi
         outsourceIssueLineMapper.deleteByIssueId(issueId);
     }
 
-    private void validateOutsourceIssueLineExists(Long id) {
+    /**
+     * 校验外协发料单行存在
+     */
+    @VisibleForTesting
+    void validateOutsourceIssueLineExists(Long id) {
         if (outsourceIssueLineMapper.selectById(id) == null) {
             throw exception(WM_OUTSOURCE_ISSUE_LINE_NOT_EXISTS);
         }
     }
 
-    private void validateOutsourceIssueLineSaveData(MesWmOutsourceIssueLineSaveReqVO saveReqVO) {
+    /**
+     * 校验外协发料单行的保存数据：发料单存在，物料存在且启用，物料在工单 BOM 中
+     */
+    @VisibleForTesting
+    void validateOutsourceIssueLineSaveData(MesWmOutsourceIssueLineSaveReqVO saveReqVO) {
         // 校验关联的发料单存在
         MesWmOutsourceIssueDO issue = outsourceIssueService.getOutsourceIssue(saveReqVO.getIssueId());
         if (issue == null) {
@@ -126,7 +135,11 @@ public class MesWmOutsourceIssueLineServiceImpl implements MesWmOutsourceIssueLi
         validateItemInWorkOrderBom(issue.getWorkOrderId(), saveReqVO.getItemId());
     }
 
-    private void validateItemInWorkOrderBom(Long workOrderId, Long itemId) {
+    /**
+     * 校验物料在外协工单的 BOM 中；发料单没有关联工单，或工单没有 BOM 时不校验
+     */
+    @VisibleForTesting
+    void validateItemInWorkOrderBom(Long workOrderId, Long itemId) {
         if (workOrderId == null) {
             return;
         }

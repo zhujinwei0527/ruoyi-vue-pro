@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.pro.process.MesProProcessDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 
 /**
@@ -16,8 +19,6 @@ import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 @TableName("mes_pro_route_process")
 @KeySequence("mes_pro_route_process_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

@@ -7,7 +7,6 @@ import cn.iocoder.yudao.module.mes.controller.admin.wm.warehouse.vo.location.Mes
 import cn.iocoder.yudao.module.mes.dal.dataobject.wm.warehouse.MesWmWarehouseLocationDO;
 import org.apache.ibatis.annotations.Mapper;
 
-import java.util.Collection;
 import java.util.List;
 
 /**
@@ -31,8 +30,7 @@ public interface MesWmWarehouseLocationMapper extends BaseMapperX<MesWmWarehouse
     }
 
     default MesWmWarehouseLocationDO selectByCode(String code) {
-        return selectOne(new LambdaQueryWrapperX<MesWmWarehouseLocationDO>()
-                .eq(MesWmWarehouseLocationDO::getCode, code));
+        return selectOne(MesWmWarehouseLocationDO::getCode, code);
     }
 
     default MesWmWarehouseLocationDO selectByName(Long warehouseId, String name) {
@@ -41,14 +39,10 @@ public interface MesWmWarehouseLocationMapper extends BaseMapperX<MesWmWarehouse
                 .eq(MesWmWarehouseLocationDO::getName, name));
     }
 
-    default List<MesWmWarehouseLocationDO> selectSimpleList(Long warehouseId) {
+    default List<MesWmWarehouseLocationDO> selectListByWarehouseId(Long warehouseId) {
         return selectList(new LambdaQueryWrapperX<MesWmWarehouseLocationDO>()
                 .eqIfPresent(MesWmWarehouseLocationDO::getWarehouseId, warehouseId)
                 .orderByDesc(MesWmWarehouseLocationDO::getId));
-    }
-
-    default List<MesWmWarehouseLocationDO> selectListByIds(Collection<Long> ids) {
-        return selectByIds(ids);
     }
 
     default Long selectCountByWarehouseId(Long warehouseId) {

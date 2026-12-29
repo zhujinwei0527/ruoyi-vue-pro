@@ -20,8 +20,10 @@ import cn.iocoder.yudao.module.mes.service.qc.template.MesQcTemplateItemService;
 import cn.iocoder.yudao.module.mes.service.wm.returnissue.MesWmReturnIssueLineService;
 import cn.iocoder.yudao.module.mes.service.wm.returnissue.MesWmReturnIssueService;
 import cn.iocoder.yudao.module.mes.service.wm.returnsales.MesWmReturnSalesLineService;
+import cn.iocoder.yudao.module.mes.util.MesQcDefectUtils;
 import cn.iocoder.yudao.module.mes.service.wm.returnsales.MesWmReturnSalesService;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +31,6 @@ import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 
@@ -53,25 +54,20 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
     @Resource
     private MesQcRqcLineService rqcLineService;
     @Resource
-    @Lazy
     private MesMdItemService itemService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesQcDefectRecordService defectRecordService;
     @Resource
-    @Lazy
     private MesWmReturnIssueLineService returnIssueLineService;
     @Resource
-    @Lazy
     private MesWmReturnSalesLineService returnSalesLineService;
     @Resource
-    @Lazy
     private MesWmReturnIssueService returnIssueService;
     @Resource
-    @Lazy
     private MesWmReturnSalesService returnSalesService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesQcIndicatorResultService indicatorResultService;
 
     @Resource
@@ -117,7 +113,11 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
         rqcMapper.updateById(updateObj);
     }
 
-    private void validateRqcSaveData(MesQcRqcSaveReqVO reqVO) {
+    /**
+     * 校验退货检验单的保存数据：编码唯一，物料、检测人员存在
+     */
+    @VisibleForTesting
+    void validateRqcSaveData(MesQcRqcSaveReqVO reqVO) {
         // 校验编号唯一
         validateRqcCodeUnique(reqVO.getId(), reqVO.getCode());
         // 校验物料、检测人员存在
@@ -198,9 +198,9 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
         // 2.1 删除主表
         rqcMapper.deleteById(id);
         // 2.2 级联删除行
-        rqcLineService.deleteByRqcId(id);
+        rqcLineService.deleteRqcLineByRqcId(id);
         // 2.3 级联删除缺陷记录
-        defectRecordService.deleteListByQcTypeAndQcId(MesQcTypeEnum.RQC.getType(), id);
+        defectRecordService.deleteDefectRecordByQcTypeAndQcId(MesQcTypeEnum.RQC.getType(), id);
     }
 
     @Override
@@ -218,7 +218,8 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
      * @param id 退货检验单 ID
      * @return 退货检验单
      */
-    private MesQcRqcDO validateRqcStatusPrepare(Long id) {
+    @VisibleForTesting
+    MesQcRqcDO validateRqcStatusPrepare(Long id) {
         MesQcRqcDO rqc = validateRqcExists(id);
         if (ObjUtil.notEqual(rqc.getStatus(), MesQcStatusEnum.DRAFT.getStatus())) {
             throw exception(QC_RQC_NOT_PREPARE);
@@ -226,7 +227,11 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
         return rqc;
     }
 
-    private void validateRqcCodeUnique(Long id, String code) {
+    /**
+     * 校验退货检验单（RQC）编码唯一
+     */
+    @VisibleForTesting
+    void validateRqcCodeUnique(Long id, String code) {
         MesQcRqcDO rqc = rqcMapper.selectByCode(code);
         if (rqc == null) {
             return;
@@ -244,14 +249,15 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
     /**
      * 根据来源单据类型 + 来源单据 ID，推导来源单据编码
      */
-    private String validateAndGetSourceDocCode(Integer sourceDocType, Long sourceDocId) {
+    @VisibleForTesting
+    String validateAndGetSourceDocCode(Integer sourceDocType, Long sourceDocId) {
         if (sourceDocType == null || sourceDocId == null) {
             return null;
         }
         if (Objects.equals(sourceDocType, MesBizTypeConstants.WM_RETURN_ISSUE)) {
-            return returnIssueService.getReturnIssue(sourceDocId).getCode();
+            return returnIssueService.validateReturnIssueExists(sourceDocId).getCode();
         } else if (Objects.equals(sourceDocType, MesBizTypeConstants.WM_RETURN_SALES)) {
-            return returnSalesService.getReturnSales(sourceDocId).getCode();
+            return returnSalesService.validateReturnSalesExists(sourceDocId).getCode();
         }
         return null;
     }
@@ -284,18 +290,10 @@ public class MesQcRqcServiceImpl implements MesQcRqcService {
             }
         }
         // 2.2 计算缺陷率
-        BigDecimal criticalRate = BigDecimal.ZERO;
-        BigDecimal majorRate = BigDecimal.ZERO;
-        BigDecimal minorRate = BigDecimal.ZERO;
-        if (rqc.getCheckQuantity() != null && rqc.getCheckQuantity().compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal checkQty = rqc.getCheckQuantity();
-            criticalRate = BigDecimal.valueOf(totalCritical).multiply(BigDecimal.valueOf(100))
-                    .divide(checkQty, 2, RoundingMode.HALF_UP);
-            majorRate = BigDecimal.valueOf(totalMajor).multiply(BigDecimal.valueOf(100))
-                    .divide(checkQty, 2, RoundingMode.HALF_UP);
-            minorRate = BigDecimal.valueOf(totalMinor).multiply(BigDecimal.valueOf(100))
-                    .divide(checkQty, 2, RoundingMode.HALF_UP);
-        }
+        BigDecimal checkQuantity = rqc.getCheckQuantity();
+        BigDecimal criticalRate = MesQcDefectUtils.calculateDefectRate(totalCritical, checkQuantity);
+        BigDecimal majorRate = MesQcDefectUtils.calculateDefectRate(totalMajor, checkQuantity);
+        BigDecimal minorRate = MesQcDefectUtils.calculateDefectRate(totalMinor, checkQuantity);
         // 2.3 更新主表
         MesQcRqcDO updateRqc = new MesQcRqcDO().setId(rqcId)
                 .setCriticalQuantity(totalCritical).setMajorQuantity(totalMajor).setMinorQuantity(totalMinor)

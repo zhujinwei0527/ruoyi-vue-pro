@@ -8,7 +8,10 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,8 +24,6 @@ import java.util.List;
 @TableName(value = "product_comment", autoResultMap = true)
 @KeySequence("product_comment_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -42,7 +43,7 @@ public class ProductCommentDO extends BaseDO {
     /**
      * 评价人的用户编号
      *
-     * 关联 MemberUserDO 的 id 编号
+     * 关联 {@link cn.iocoder.yudao.module.member.dal.dataobject.user.MemberUserDO#getId()}
      */
     private Long userId;
     /**
@@ -144,7 +145,7 @@ public class ProductCommentDO extends BaseDO {
     private Boolean replyStatus;
     /**
      * 回复管理员编号
-     * 关联 AdminUserDO 的 id 编号
+     * 关联 {@link cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO#getId()}
      */
     private Long replyUserId;
     /**

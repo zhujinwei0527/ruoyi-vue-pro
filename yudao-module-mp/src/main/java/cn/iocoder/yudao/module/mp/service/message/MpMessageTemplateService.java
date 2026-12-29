@@ -21,7 +21,7 @@ public interface MpMessageTemplateService {
     void deleteMessageTemplate(Long id);
 
     /**
-     * 获得模版消息
+     * 查询模版消息
      *
      * @param id 编号
      * @return 模版消息
@@ -29,7 +29,7 @@ public interface MpMessageTemplateService {
     MpMessageTemplateDO getMessageTemplate(Long id);
 
     /**
-     * 获得模版消息列表
+     * 查询模版消息列表
      *
      * @param listReqVO 查询条件
      * @return 模版消息列表
@@ -48,6 +48,6 @@ public interface MpMessageTemplateService {
      *
      * @param sendReqVO 消息内容
      */
-    void sendMessageTempalte(MpMessageTemplateSendReqVO sendReqVO);
+    void sendMessageTemplate(MpMessageTemplateSendReqVO sendReqVO);
 
 }

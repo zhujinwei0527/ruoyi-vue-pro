@@ -1,7 +1,6 @@
 package cn.iocoder.yudao.module.promotion.controller.app.combination;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
 import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
@@ -17,14 +16,15 @@ import cn.iocoder.yudao.module.promotion.service.combination.CombinationActivity
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import javax.annotation.Resource;
+import javax.validation.Valid;
+import javax.annotation.security.PermitAll;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.annotation.Resource;
-import javax.annotation.security.PermitAll;
 import java.util.Collections;
 import java.util.List;
 
@@ -44,9 +44,9 @@ public class AppCombinationActivityController {
     private ProductSpuApi spuApi;
 
     @GetMapping("/page")
-    @Operation(summary = "获得拼团活动分页")
+    @Operation(summary = "查询拼团活动分页")
     @PermitAll
-    public CommonResult<PageResult<AppCombinationActivityRespVO>> getCombinationActivityPage(PageParam pageParam) {
+    public CommonResult<PageResult<AppCombinationActivityRespVO>> getCombinationActivityPage(@Valid PageParam pageParam) {
         PageResult<CombinationActivityDO> pageResult = activityService.getCombinationActivityPage(pageParam);
         if (CollUtil.isEmpty(pageResult.getList())) {
             return success(PageResult.empty(pageResult.getTotal()));
@@ -59,12 +59,12 @@ public class AppCombinationActivityController {
     }
 
     @GetMapping("/list-by-ids")
-    @Operation(summary = "获得拼团活动列表，基于活动编号数组")
+    @Operation(summary = "查询指定编号的拼团活动列表")
     @Parameter(name = "ids", description = "活动编号数组", required = true, example = "[1024, 1025]")
     @PermitAll
     public CommonResult<List<AppCombinationActivityRespVO>> getCombinationActivityListByIds(@RequestParam("ids") List<Long> ids) {
         // 1. 获得开启的活动列表
-        List<CombinationActivityDO> activityList = activityService.getCombinationActivityListByIds(ids);
+        List<CombinationActivityDO> activityList = activityService.getCombinationActivityList(ids);
         activityList.removeIf(activity -> CommonStatusEnum.isDisable(activity.getStatus()));
         if (CollUtil.isEmpty(activityList)) {
             return success(Collections.emptyList());
@@ -77,19 +77,19 @@ public class AppCombinationActivityController {
     }
 
     @GetMapping("/get-detail")
-    @Operation(summary = "获得拼团活动明细")
+    @Operation(summary = "查询拼团活动详情")
     @Parameter(name = "id", description = "活动编号", required = true, example = "1024")
     @PermitAll
     public CommonResult<AppCombinationActivityDetailRespVO> getCombinationActivityDetail(@RequestParam("id") Long id) {
         // 1. 获取活动
         CombinationActivityDO activity = activityService.getCombinationActivity(id);
         if (activity == null
-                || ObjectUtil.equal(activity.getStatus(), CommonStatusEnum.DISABLE.getStatus())) {
+                || CommonStatusEnum.isDisable(activity.getStatus())) {
             return success(null);
         }
 
         // 2. 获取活动商品
-        List<CombinationProductDO> products = activityService.getCombinationProductsByActivityId(activity.getId());
+        List<CombinationProductDO> products = activityService.getCombinationProductListByActivityId(activity.getId());
         return success(CombinationActivityConvert.INSTANCE.convert3(activity, products));
     }
 

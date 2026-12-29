@@ -61,6 +61,7 @@ public interface CrmContractMapper extends BaseMapperX<CrmContractDO> {
                 .eqIfPresent(CrmContractDO::getCustomerId, pageReqVO.getCustomerId())
                 .eqIfPresent(CrmContractDO::getBusinessId, pageReqVO.getBusinessId())
                 .eqIfPresent(CrmContractDO::getAuditStatus, pageReqVO.getAuditStatus())
+                .betweenIfPresent(CrmContractDO::getOrderDate, pageReqVO.getOrderDate())
                 .orderByDesc(CrmContractDO::getId);
 
         // Backlog: 即将到期的合同
@@ -76,8 +77,8 @@ public interface CrmContractMapper extends BaseMapperX<CrmContractDO> {
         return selectJoinPage(pageReqVO, CrmContractDO.class, query);
     }
 
-    default Long selectCountByContactId(Long contactId) {
-        return selectCount(CrmContractDO::getSignContactId, contactId);
+    default Long selectCountBySignContactId(Long signContactId) {
+        return selectCount(CrmContractDO::getSignContactId, signContactId);
     }
 
     default Long selectCountByBusinessId(Long businessId) {
@@ -107,7 +108,7 @@ public interface CrmContractMapper extends BaseMapperX<CrmContractDO> {
         return selectCount(query);
     }
 
-    default List<CrmContractDO> selectListByCustomerIdOwnerUserId(Long customerId, Long ownerUserId) {
+    default List<CrmContractDO> selectListByCustomerIdAndOwnerUserId(Long customerId, Long ownerUserId) {
         return selectList(new LambdaQueryWrapperX<CrmContractDO>()
                 .eq(CrmContractDO::getCustomerId, customerId)
                 .eq(CrmContractDO::getOwnerUserId, ownerUserId));

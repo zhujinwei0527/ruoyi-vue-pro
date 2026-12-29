@@ -7,6 +7,7 @@ import cn.hutool.extra.spring.SpringUtil;
 import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.framework.mybatis.core.util.JdbcUtils;
 import cn.iocoder.yudao.framework.tenant.core.aop.TenantIgnore;
 import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
 import cn.iocoder.yudao.module.iot.controller.admin.rule.vo.scene.IotSceneRulePageReqVO;
@@ -24,6 +25,7 @@ import cn.iocoder.yudao.module.iot.service.rule.scene.action.IotSceneRuleAction;
 import cn.iocoder.yudao.module.iot.service.rule.scene.matcher.IotSceneRuleMatcherManager;
 import cn.iocoder.yudao.module.iot.service.rule.scene.timer.IotSceneRuleTimerHandler;
 import cn.iocoder.yudao.module.iot.service.rule.scene.timer.IotTimerConditionEvaluator;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -36,11 +38,13 @@ import java.util.Collection;
 import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.filterList;
+import static cn.iocoder.yudao.module.iot.enums.ErrorCodeConstants.RULE_SCENE_IS_DISABLE;
 import static cn.iocoder.yudao.module.iot.enums.ErrorCodeConstants.RULE_SCENE_NOT_EXISTS;
 
 /**
- * IoT 规则场景 Service 实现类
+ * IoT 场景联动规则 Service 实现类
  *
  * @author 芋道源码
  */
@@ -127,7 +131,13 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
         timerHandler.unregisterTimerTriggers(id);
     }
 
-    private void validateSceneRuleExists(Long id) {
+    /**
+     * 校验场景联动规则是否存在
+     *
+     * @param id 场景联动规则编号
+     */
+    @VisibleForTesting
+    void validateSceneRuleExists(Long id) {
         if (sceneRuleMapper.selectById(id) == null) {
             throw exception(RULE_SCENE_NOT_EXISTS);
         }
@@ -150,24 +160,30 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
         }
         // 批量查询存在的规则场景
         List<IotSceneRuleDO> existingScenes = sceneRuleMapper.selectByIds(ids);
-        if (existingScenes.size() != ids.size()) {
+        if (!convertSet(existingScenes, IotSceneRuleDO::getId).containsAll(ids)) {
             throw exception(RULE_SCENE_NOT_EXISTS);
+        }
+        // 校验未停用
+        for (IotSceneRuleDO scene : existingScenes) {
+            if (CommonStatusEnum.isDisable(scene.getStatus())) {
+                throw exception(RULE_SCENE_IS_DISABLE, scene.getName());
+            }
         }
     }
 
     @Override
     public List<IotSceneRuleDO> getSceneRuleListByStatus(Integer status) {
-        return sceneRuleMapper.selectListByStatus(status);
+        return status == null ? sceneRuleMapper.selectList() : sceneRuleMapper.selectListByStatus(status);
     }
 
     @Override
     @Cacheable(value = RedisKeyConstants.SCENE_RULE_LIST, key = "#productId + '_' + #deviceId ")
-    @TenantIgnore // 忽略租户隔离：因为 IotSceneRuleMessageHandler 调用时，一般未传递租户，所以需要忽略
+    @TenantIgnore // 忽略租户隔离：因为 IotSceneRuleMessageSubscriber 调用时，一般未传递租户，所以需要忽略
     public List<IotSceneRuleDO> getSceneRuleListByProductIdAndDeviceIdFromCache(Long productId, Long deviceId) {
         // 1. 查询启用状态的规则场景
         List<IotSceneRuleDO> enabledList = sceneRuleMapper.selectList(IotSceneRuleDO::getStatus, CommonStatusEnum.ENABLE.getStatus());
 
-        // 2. 根据 productKey 和 deviceName 进行匹配
+        // 2. 根据 productId 和 deviceId 进行匹配
         return filterList(enabledList, sceneRule -> {
             if (CollUtil.isEmpty(sceneRule.getTriggers())) {
                 return false;
@@ -236,7 +252,7 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
             return;
         }
 
-        // 2. 评估条件组（新增逻辑）
+        // 2. 评估条件组
         log.info("[executeSceneRuleByTimer][规则场景({}) 开始评估条件组]", id);
         if (!evaluateTimerConditionGroups(scene, timerTrigger)) {
             log.info("[executeSceneRuleByTimer][规则场景({}) 条件组不满足，跳过执行]", id);
@@ -312,7 +328,7 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
     private boolean evaluateTimerCondition(IotSceneRuleDO scene, IotSceneRuleDO.TriggerCondition condition) {
         try {
             boolean result = timerConditionEvaluator.evaluate(condition);
-            log.debug("[evaluateTimerCondition][规则场景({}) 条件类型({}) 评估结果: {}]",
+            log.debug("[evaluateTimerCondition][规则场景({}) 条件类型({}) 评估结果({})]",
                     scene.getId(), condition.getType(), result);
             return result;
         } catch (Exception e) {
@@ -347,7 +363,7 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
             return sceneRules;
         }
 
-        // 2. 使用重构后的触发器匹配逻辑
+        // 2. 逐条匹配触发器及其条件分组
         return filterList(sceneRules, sceneRule -> matchSceneRuleTriggers(message, sceneRule));
     }
 
@@ -386,7 +402,9 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
         try {
             return sceneRuleMatcherManager.isMatched(message, trigger) && isTriggerConditionGroupsMatched(message, trigger, sceneRule);
         } catch (Exception e) {
-            log.error("[matchSingleTrigger][触发器匹配异常] sceneRuleId: {}, triggerType: {}, message: {}",
+            // 状态事务内，数据访问异常不吞掉，交给事务回滚（见 IotDeviceMessageServiceImpl#handleStateUpdateMessage）
+            JdbcUtils.throwIfDataAccessExceptionInTransaction(e);
+            log.error("[matchSingleTrigger][sceneRuleId({}) triggerType({}) message({}) 触发器匹配异常]",
                     sceneRule.getId(), trigger.getType(), message, e);
             return false;
         }
@@ -445,6 +463,8 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
         try {
             return sceneRuleMatcherManager.isConditionMatched(message, condition);
         } catch (Exception e) {
+            // 状态事务内，数据访问异常不吞掉，交给事务回滚
+            JdbcUtils.throwIfDataAccessExceptionInTransaction(e);
             log.error("[isTriggerConditionMatched][规则场景编号({}) 的触发器({}) 条件匹配异常]",
                     sceneRule.getId(), trigger, e);
             return false;
@@ -475,6 +495,8 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
                         log.info("[executeSceneRuleAction][消息({}) 规则场景编号({}) 的执行动作({}) 成功]",
                                 message, sceneRule.getId(), actionConfig);
                     } catch (Exception e) {
+                        // 状态事务内，数据访问异常不吞掉，交给事务回滚
+                        JdbcUtils.throwIfDataAccessExceptionInTransaction(e);
                         log.error("[executeSceneRuleAction][消息({}) 规则场景编号({}) 的执行动作({}) 执行异常]",
                                 message, sceneRule.getId(), actionConfig, e);
                     }
@@ -495,10 +517,17 @@ public class IotSceneRuleServiceImpl implements IotSceneRuleService {
         try {
             sceneRuleMapper.updateById(new IotSceneRuleDO().setId(id).setLastTriggerTime(LocalDateTime.now()));
         } catch (Exception e) {
+            // 状态事务内，数据访问异常不吞掉，交给事务回滚（例如说，热点行的锁等待超时）
+            JdbcUtils.throwIfDataAccessExceptionInTransaction(e);
             log.error("[updateLastTriggerTime][规则场景编号({}) 更新最后触发时间异常]", id, e);
         }
     }
 
+    /**
+     * 获得自身的代理对象，解决 AOP 生效问题
+     *
+     * @return 自己
+     */
     private IotSceneRuleServiceImpl getSelf() {
         return SpringUtil.getBean(IotSceneRuleServiceImpl.class);
     }

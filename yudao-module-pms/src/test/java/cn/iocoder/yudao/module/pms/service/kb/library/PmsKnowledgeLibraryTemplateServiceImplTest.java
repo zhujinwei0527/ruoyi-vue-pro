@@ -76,7 +76,6 @@ public class PmsKnowledgeLibraryTemplateServiceImplTest extends BaseDbUnitTest {
         // 调用
         List<PmsKnowledgeLibraryTemplateDO> templates = templateService
                 .getLibraryTemplateList(CommonStatusEnum.ENABLE.getStatus());
-
         // 断言
         PmsKnowledgeLibraryTemplateDO template = CollUtil.getFirst(templates);
         assertEquals("产品研发", template.getName());
@@ -113,7 +112,6 @@ public class PmsKnowledgeLibraryTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long templateId = templateService.createLibraryTemplate(saveReqVO);
-
         // 断言
         PmsKnowledgeLibraryTemplateDO template = templateService.getLibraryTemplate(templateId);
         assertEquals("新模板", template.getName());
@@ -152,11 +150,11 @@ public class PmsKnowledgeLibraryTemplateServiceImplTest extends BaseDbUnitTest {
         Long libraryId = randomLongId();
         Long userId = randomLongId();
         Long documentId = randomLongId();
+        // mock 方法
         when(documentService.createDocument(any(), eq(userId))).thenReturn(documentId);
 
         // 调用
         templateService.createTemplateDocumentList(7L, libraryId, userId);
-
         // 断言
         ArgumentCaptor<PmsKnowledgeDocumentCreateReqVO> createCaptor =
                 ArgumentCaptor.forClass(PmsKnowledgeDocumentCreateReqVO.class);

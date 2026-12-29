@@ -30,6 +30,7 @@ import cn.iocoder.yudao.module.fms.service.config.FmsAccountSetService;
 import cn.iocoder.yudao.module.fms.service.config.FmsAuxiliaryItemService;
 import cn.iocoder.yudao.module.fms.service.config.FmsFinanceParameterService;
 import cn.iocoder.yudao.module.fms.service.config.FmsSubjectService;
+import com.google.common.annotations.VisibleForTesting;
 import javax.annotation.Resource;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -78,6 +79,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
 
     @Resource
     private FmsLedgerQueryMapper ledgerQueryMapper;
+    @Resource
+    private FmsInitialBalanceMapper initialBalanceMapper;
 
     @Resource
     private FmsAccountSetService accountSetService;
@@ -87,8 +90,6 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     private FmsSubjectService subjectService;
     @Resource
     private FmsAuxiliaryItemService auxiliaryItemService;
-    @Resource
-    private FmsInitialBalanceMapper initialBalanceMapper;
 
     // ==================== 公共查询 ====================
 
@@ -99,7 +100,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         accountSetService.validateAccountSetReadPermission(accountSetId, userId);
 
         // 2. 查询指定期间的凭证分录
-        return filterList(ledgerQueryMapper.selectEntryListBeforeTime(accountSetId, endTime),
+        return filterList(ledgerQueryMapper.selectEntryListByAccountSetIdAndVoucherTimeLt(accountSetId, endTime),
                 entry -> !entry.getVoucherTime().isBefore(beginTime));
     }
 
@@ -149,7 +150,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                         && auxiliaryItemIdSet.equals(convertSet(entry.getAuxiliaries(),
                         FmsVoucherEntryDO.AuxiliaryItem::getItemId)));
         return signedBalance.add(calculateSignedAmount(entries, null,
-                context.endMonth.plusMonths(1).atDay(1).atStartOfDay()));
+                LocalDateTimeUtils.getNextMonthBeginTime(context.endMonth)));
     }
 
     // ==================== 明细账 ====================
@@ -172,8 +173,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     public List<FmsSubjectDO> getDetailSubjectList(FmsLedgerListReqVO listReqVO, Long userId) {
         // 1. 加载指定期间的账簿上下文
         LedgerContext context = buildContext(listReqVO, userId);
-        LocalDateTime beginTime = context.startMonth.atDay(1).atStartOfDay();
-        LocalDateTime endTime = context.endMonth.plusMonths(1).atDay(1).atStartOfDay();
+        LocalDateTime beginTime = LocalDateTimeUtils.getMonthBeginTime(context.startMonth);
+        LocalDateTime endTime = LocalDateTimeUtils.getNextMonthBeginTime(context.endMonth);
 
         // 2. 收集期间有凭证发生额的科目，并补齐其父级节点
         Set<Long> subjectIds = filterEntriesByTime(context.entries, beginTime, endTime).stream()
@@ -183,11 +184,16 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
             if (!subjectIds.contains(subject.getId())) {
                 continue;
             }
-            // TODO @AI：尽量不要 while true 死循环，而是有一个 for i 《 short 的上限》
+            // 逐级向上补齐父级节点，最多 Short.MAX_VALUE 层；父级已补齐（含环形数据）或缺失时结束
             Long parentId = subject.getParentId();
-            while (parentId != null && visibleSubjectIds.add(parentId)) {
+            for (int i = 0; i < Short.MAX_VALUE && parentId != null && visibleSubjectIds.add(parentId); i++) {
                 FmsSubjectDO parent = context.subjectMap.get(parentId);
                 parentId = parent == null ? null : parent.getParentId();
+            }
+            // 达到上限后仍有未补齐的真实父级，不能静默丢弃；根哨兵或缺失父级沿用原退出语义
+            if (parentId != null && !visibleSubjectIds.contains(parentId)
+                    && context.subjectMap.containsKey(parentId)) {
+                throw new IllegalStateException("科目(" + subject.getId() + ") 的父级科目超过 " + Short.MAX_VALUE + " 层");
             }
         }
         return filterList(context.subjects, subject -> visibleSubjectIds.contains(subject.getId()));
@@ -288,7 +294,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                 listReqVO.getStartMonth(), listReqVO.getEndMonth(), listReqVO.getAuxiliaryTypeId(),
                 listReqVO.getSubjectId(), userId);
         // 2. 校验辅助核算项目
-        validateAuxiliaryItem(context, listReqVO.getAuxiliaryItemId());
+        validateAuxiliaryItem(context.auxiliaryItems, listReqVO.getAuxiliaryItemId());
 
         // 3. 计算核算项目明细账
         return buildAuxiliaryDetailRows(context, listReqVO.getAuxiliaryItemId());
@@ -305,7 +311,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                 listReqVO.getSubjectId(), userId);
         // 2. 校验辅助核算项目
         if (listReqVO.getAuxiliaryItemId() != null) {
-            validateAuxiliaryItem(context, listReqVO.getAuxiliaryItemId());
+            validateAuxiliaryItem(context.auxiliaryItems, listReqVO.getAuxiliaryItemId());
         }
 
         // 3. 计算核算项目余额并过滤八项金额全零的项目
@@ -367,6 +373,9 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         row.setEndingUnitPrice(unitPrice(balanceAmount, balanceQuantity));
     }
 
+    /**
+     * 计算单价：数量为 0 时返回 0，保留 6 位小数
+     */
     private BigDecimal unitPrice(BigDecimal amount, BigDecimal quantity) {
         return quantity.signum() == 0 ? BigDecimal.ZERO : amount.divide(quantity, 6, RoundingMode.HALF_UP);
     }
@@ -413,10 +422,10 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                 .add(subject.getId()));
 
         // 4. 加载初始余额和查询期间结束前的凭证分录
-        LocalDateTime endTime = endMonth.plusMonths(1).atDay(1).atStartOfDay();
+        LocalDateTime endTime = LocalDateTimeUtils.getNextMonthBeginTime(endMonth);
         return new LedgerContext(accountSet, financeParameter, startMonth, endMonth, subjects, subjectMap, childMap,
                 initialBalanceMapper.selectListByAccountSetId(listReqVO.getAccountSetId()),
-                ledgerQueryMapper.selectEntryListBeforeTime(listReqVO.getAccountSetId(), endTime));
+                ledgerQueryMapper.selectEntryListByAccountSetIdAndVoucherTimeLt(listReqVO.getAccountSetId(), endTime));
     }
 
     /**
@@ -538,9 +547,9 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
 
         // 2. 计算并添加期初余额行
         BigDecimal openingSignedAmount = calculateInitialSignedAmount(context, subjectIds)
-                .add(calculateSignedAmount(entries, null, context.startMonth.atDay(1).atStartOfDay()));
+                .add(calculateSignedAmount(entries, null, LocalDateTimeUtils.getMonthBeginTime(context.startMonth)));
         BigDecimal openingSignedQuantity = calculateInitialSignedQuantity(context, subjectIds)
-                .add(calculateSignedQuantity(entries, null, context.startMonth.atDay(1).atStartOfDay()));
+                .add(calculateSignedQuantity(entries, null, LocalDateTimeUtils.getMonthBeginTime(context.startMonth)));
         List<FmsLedgerDetailRespVO> result = new ArrayList<>();
         result.add(buildSummaryRow(context, subject, FmsLedgerDetailRespVO.ROW_TYPE_OPENING, context.startMonth,
                 context.startMonth.atEndOfMonth(), "期初余额", BigDecimal.ZERO, BigDecimal.ZERO,
@@ -551,8 +560,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         BigDecimal runningSignedQuantity = openingSignedQuantity;
         YearMonth currentMonth = context.startMonth;
         while (!currentMonth.isAfter(context.endMonth)) {
-            LocalDateTime monthBeginTime = currentMonth.atDay(1).atStartOfDay();
-            LocalDateTime nextMonthBeginTime = currentMonth.plusMonths(1).atDay(1).atStartOfDay();
+            LocalDateTime monthBeginTime = LocalDateTimeUtils.getMonthBeginTime(currentMonth);
+            LocalDateTime nextMonthBeginTime = LocalDateTimeUtils.getNextMonthBeginTime(currentMonth);
             List<FmsLedgerEntryVO> monthEntries = entries.stream()
                     .filter(entry -> !entry.getVoucherTime().isBefore(monthBeginTime)
                             && entry.getVoucherTime().isBefore(nextMonthBeginTime))
@@ -664,7 +673,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         List<FmsLedgerDetailRespVO> result = new ArrayList<>();
         for (FmsLedgerDetailRespVO row : rows) {
             result.add(row);
-            if (!ObjUtil.equal(row.getRowType(), FmsLedgerDetailRespVO.ROW_TYPE_YEAR_TOTAL)) {
+            if (ObjUtil.notEqual(row.getRowType(), FmsLedgerDetailRespVO.ROW_TYPE_YEAR_TOTAL)) {
                 continue;
             }
             YearMonth period = LocalDateTimeUtils.parseYearMonth(row.getPeriod());
@@ -695,10 +704,10 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                     initial -> ObjUtil.equal(initial.getSubjectId(), column.getId())),
                     FmsInitialBalanceDO::getOpeningAmount);
             return initialAmount.add(sumBigDecimal(entries, entry -> entry.getVoucherTime()
-                    .isBefore(period.atDay(1).atStartOfDay())
+                    .isBefore(LocalDateTimeUtils.getMonthBeginTime(period))
                     ? nominalAmount(column, entry.getDebitAmount(), entry.getCreditAmount()) : BigDecimal.ZERO));
         }
-        LocalDateTime nextMonthBeginTime = period.plusMonths(1).atDay(1).atStartOfDay();
+        LocalDateTime nextMonthBeginTime = LocalDateTimeUtils.getNextMonthBeginTime(period);
         if (row.getRowType().equals(FmsLedgerDetailRespVO.ROW_TYPE_ENDING)) {
             BigDecimal initialAmount = sumBigDecimal(filterList(context.initialBalances,
                     initial -> ObjUtil.equal(initial.getSubjectId(), column.getId())),
@@ -708,7 +717,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                     ? nominalAmount(column, entry.getDebitAmount(), entry.getCreditAmount()) : BigDecimal.ZERO));
         }
         LocalDateTime beginTime = row.getRowType().equals(FmsLedgerDetailRespVO.ROW_TYPE_YEAR_TOTAL)
-                ? LocalDate.of(period.getYear(), 1, 1).atStartOfDay() : period.atDay(1).atStartOfDay();
+                ? LocalDate.of(period.getYear(), 1, 1).atStartOfDay() : LocalDateTimeUtils.getMonthBeginTime(period);
         BigDecimal amount = sumBigDecimal(filterEntriesByTime(entries, beginTime, nextMonthBeginTime),
                 entry -> nominalAmount(column, entry.getDebitAmount(), entry.getCreditAmount()));
         if (row.getRowType().equals(FmsLedgerDetailRespVO.ROW_TYPE_YEAR_TOTAL)
@@ -801,6 +810,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
      *
      * @param context 普通账簿计算上下文
      * @param subject 科目
+     * @param quantityGeneral 是否用于数量金额总账，为 true 且账簿余额按科目方向展示时按科目方向填充余额
      * @return 科目余额
      */
     private FmsLedgerSubjectBalanceRespVO buildSubjectBalance(
@@ -811,8 +821,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
                 entry -> subjectIds.contains(entry.getSubjectId()));
 
         // 2. 计算期初余额和查询期间发生额
-        LocalDateTime startTime = context.startMonth.atDay(1).atStartOfDay();
-        LocalDateTime endTime = context.endMonth.plusMonths(1).atDay(1).atStartOfDay();
+        LocalDateTime startTime = LocalDateTimeUtils.getMonthBeginTime(context.startMonth);
+        LocalDateTime endTime = LocalDateTimeUtils.getNextMonthBeginTime(context.endMonth);
         BigDecimal openingSignedAmount = calculateInitialSignedAmount(context, subjectIds)
                 .add(calculateSignedAmount(entries, null, startTime));
         BigDecimal openingSignedQuantity = calculateInitialSignedQuantity(context, subjectIds)
@@ -928,8 +938,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         List<FmsLedgerEntryVO> entries = filterList(context.entries,
                 entry -> ObjUtil.equal(entry.getSubjectId(), subject.getId())
                         && ObjUtil.equal(entry.getAssistCombinationId(), record.id));
-        LocalDateTime startTime = context.startMonth.atDay(1).atStartOfDay();
-        LocalDateTime endTime = context.endMonth.plusMonths(1).atDay(1).atStartOfDay();
+        LocalDateTime startTime = LocalDateTimeUtils.getMonthBeginTime(context.startMonth);
+        LocalDateTime endTime = LocalDateTimeUtils.getNextMonthBeginTime(context.endMonth);
         boolean debitSubject = ObjUtil.equal(subject.getBalanceDirection(),
                 FmsDebitCreditDirectionEnum.DEBIT.getType());
         BigDecimal initialAmount = sumBigDecimal(record.initialAssists,
@@ -1015,12 +1025,18 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         }
     }
 
+    /**
+     * 把初始余额里的辅助核算项目转成计算用的快照
+     */
     private List<AuxiliarySnapshot> buildAuxiliarySnapshots(
             List<FmsInitialBalanceDO.AuxiliaryItem> auxiliaries) {
         return convertList(CollUtil.emptyIfNull(auxiliaries),
                 item -> new AuxiliarySnapshot(item.getItemId(), item.getName()));
     }
 
+    /**
+     * 把凭证分录里的辅助核算项目转成计算用的快照
+     */
     private List<AuxiliarySnapshot> buildAuxiliarySnapshotsFromEntries(
             List<FmsVoucherEntryDO.AuxiliaryItem> auxiliaries) {
         return convertList(CollUtil.emptyIfNull(auxiliaries),
@@ -1394,8 +1410,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
 
         // 5. 加载初始余额和查询期间结束前的凭证分录
         List<FmsInitialBalanceDO> initialBalances = initialBalanceMapper.selectListByAccountSetId(accountSetId);
-        List<FmsLedgerEntryVO> entries = ledgerQueryMapper.selectEntryListBeforeTime(
-                accountSetId, endMonth.plusMonths(1).atDay(1).atStartOfDay());
+        List<FmsLedgerEntryVO> entries = ledgerQueryMapper.selectEntryListByAccountSetIdAndVoucherTimeLt(
+                accountSetId, LocalDateTimeUtils.getNextMonthBeginTime(endMonth));
         return new AuxiliaryLedgerContext(accountSet, financeParameter, startMonth, endMonth,
                 auxiliaryTypeId, subjectId, auxiliaryItems, subjectMap, subjectIds, initialBalances, entries);
     }
@@ -1407,7 +1423,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
      * @param startMonth 开始会计期间
      * @param endMonth 结束会计期间
      */
-    private void validateLedgerPeriod(FmsAccountSetDO accountSet, YearMonth startMonth, YearMonth endMonth) {
+    @VisibleForTesting
+    void validateLedgerPeriod(FmsAccountSetDO accountSet, YearMonth startMonth, YearMonth endMonth) {
         if (startMonth.isAfter(endMonth)) {
             throw exception(LEDGER_PERIOD_INVALID);
         }
@@ -1426,7 +1443,7 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     private List<FmsLedgerAuxiliaryDetailRespVO> buildAuxiliaryDetailRows(AuxiliaryLedgerContext context, Long auxiliaryItemId) {
         // 1. 筛选核算项目凭证分录并计算期初余额
         List<FmsLedgerEntryVO> entries = filterAuxiliaryEntries(context, auxiliaryItemId);
-        LocalDateTime startTime = context.startMonth.atDay(1).atStartOfDay();
+        LocalDateTime startTime = LocalDateTimeUtils.getMonthBeginTime(context.startMonth);
         BigDecimal runningSignedAmount = calculateAuxiliaryInitialSignedAmount(context, auxiliaryItemId)
                 .add(calculateSignedAmount(entries, null, startTime));
 
@@ -1438,8 +1455,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         // 3. 逐月计算凭证分录、本期合计和本年累计行
         YearMonth currentMonth = context.startMonth;
         while (!currentMonth.isAfter(context.endMonth)) {
-            LocalDateTime monthBeginTime = currentMonth.atDay(1).atStartOfDay();
-            LocalDateTime nextMonthBeginTime = currentMonth.plusMonths(1).atDay(1).atStartOfDay();
+            LocalDateTime monthBeginTime = LocalDateTimeUtils.getMonthBeginTime(currentMonth);
+            LocalDateTime nextMonthBeginTime = LocalDateTimeUtils.getNextMonthBeginTime(currentMonth);
             List<FmsLedgerEntryVO> monthEntries = filterEntriesByTime(
                     entries, monthBeginTime, nextMonthBeginTime);
             for (FmsLedgerEntryVO entry : monthEntries) {
@@ -1544,8 +1561,8 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     private FmsLedgerAuxiliaryBalanceRespVO buildAuxiliaryBalance(AuxiliaryLedgerContext context, FmsAuxiliaryItemDO item) {
         // 1. 筛选核算项目凭证分录
         List<FmsLedgerEntryVO> entries = filterAuxiliaryEntries(context, item.getId());
-        LocalDateTime startTime = context.startMonth.atDay(1).atStartOfDay();
-        LocalDateTime endTime = context.endMonth.plusMonths(1).atDay(1).atStartOfDay();
+        LocalDateTime startTime = LocalDateTimeUtils.getMonthBeginTime(context.startMonth);
+        LocalDateTime endTime = LocalDateTimeUtils.getNextMonthBeginTime(context.endMonth);
 
         // 2. 计算期初和期末余额
         BigDecimal openingSignedAmount = calculateAuxiliaryInitialSignedAmount(context, item.getId())
@@ -1661,11 +1678,12 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     /**
      * 校验辅助核算项目存在
      *
-     * @param context 辅助核算账簿计算上下文
+     * @param auxiliaryItems 辅助核算项目列表
      * @param auxiliaryItemId 辅助核算项目编号
      */
-    private void validateAuxiliaryItem(AuxiliaryLedgerContext context, Long auxiliaryItemId) {
-        if (context.auxiliaryItems.stream().noneMatch(item -> ObjUtil.equal(item.getId(), auxiliaryItemId))) {
+    @VisibleForTesting
+    void validateAuxiliaryItem(List<FmsAuxiliaryItemDO> auxiliaryItems, Long auxiliaryItemId) {
+        if (auxiliaryItems.stream().noneMatch(item -> ObjUtil.equal(item.getId(), auxiliaryItemId))) {
             throw exception(AUXILIARY_ITEM_NOT_EXISTS);
         }
     }
@@ -1704,6 +1722,9 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
         return result;
     }
 
+    /**
+     * 取借方金额，借方为空时取贷方金额
+     */
     private static BigDecimal firstAmount(BigDecimal debitAmount, BigDecimal creditAmount) {
         return debitAmount != null ? debitAmount : creditAmount;
     }
@@ -1813,9 +1834,21 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     @SuppressWarnings("ClassCanBeRecord")
     private static class AuxiliaryCombinationRecord {
 
+        /**
+         * 辅助核算组合编号
+         */
         private final Long id;
+        /**
+         * 科目编号
+         */
         private final Long subjectId;
+        /**
+         * 辅助核算项目快照列表
+         */
         private final List<AuxiliarySnapshot> items;
+        /**
+         * 该组合的初始余额明细列表
+         */
         private final List<FmsInitialBalanceDO.AssistBalance> initialAssists;
     }
 
@@ -1826,7 +1859,13 @@ public class FmsLedgerServiceImpl implements FmsLedgerService {
     @SuppressWarnings("ClassCanBeRecord")
     private static class AuxiliarySnapshot {
 
+        /**
+         * 辅助核算项目编号
+         */
         private final Long itemId;
+        /**
+         * 辅助核算项目名称快照
+         */
         private final String name;
     }
 

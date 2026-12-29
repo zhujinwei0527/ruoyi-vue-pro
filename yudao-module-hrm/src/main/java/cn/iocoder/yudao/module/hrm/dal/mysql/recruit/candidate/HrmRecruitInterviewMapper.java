@@ -10,6 +10,11 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * HRM 招聘面试记录 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface HrmRecruitInterviewMapper extends BaseMapperX<HrmRecruitInterviewDO> {
 
@@ -21,11 +26,10 @@ public interface HrmRecruitInterviewMapper extends BaseMapperX<HrmRecruitIntervi
     }
 
     default HrmRecruitInterviewDO selectLatestByCandidateId(Long candidateId) {
-        return selectOne(new LambdaQueryWrapperX<HrmRecruitInterviewDO>()
+        return selectFirstOne(new LambdaQueryWrapperX<HrmRecruitInterviewDO>()
                 .eq(HrmRecruitInterviewDO::getCandidateId, candidateId)
                 .orderByDesc(HrmRecruitInterviewDO::getStageNumber)
-                .orderByDesc(HrmRecruitInterviewDO::getId)
-                .last("LIMIT 1"));
+                .orderByDesc(HrmRecruitInterviewDO::getId));
     }
 
     default void deleteByCandidateId(Long candidateId) {

@@ -1,17 +1,61 @@
 package cn.iocoder.yudao.module.mp.controller.admin.message.vo.autoreply;
 
+import cn.iocoder.yudao.module.mp.dal.dataobject.message.MpMessageDO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Schema(description = "管理后台 - 公众号自动回复 Response VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
-public class MpAutoReplyRespVO extends MpAutoReplyBaseVO {
+public class MpAutoReplyRespVO {
+
+    @Schema(description = "回复类型，参见 MpAutoReplyTypeEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    private Integer type;
+
+    // ==================== 请求消息 ====================
+
+    @Schema(description = "请求的关键字 当 type 为 MpAutoReplyTypeEnum#KEYWORD 时，必填", example = "关键字")
+    private String requestKeyword;
+    @Schema(description = "请求的匹配方式，参见 MpAutoReplyMatchEnum 枚举；当 type 为 MpAutoReplyTypeEnum#KEYWORD 时，必填", example = "1")
+    private Integer requestMatch;
+
+    @Schema(description = "请求的消息类型 当 type 为 MpAutoReplyTypeEnum#MESSAGE 时，必填", example = "text")
+    private String requestMessageType;
+
+    // ==================== 响应消息 ====================
+
+    @Schema(description = "回复的消息类型，参见 WxConsts.XmlMsgType 枚举", requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, example = "text")
+    private String responseMessageType;
+
+    @Schema(description = "回复的消息内容", example = "欢迎关注")
+    private String responseContent;
+
+    @Schema(description = "回复的媒体 id", example = "123456")
+    private String responseMediaId;
+    @Schema(description = "回复的媒体 URL", example = "https://www.iocoder.cn/xxx.jpg")
+    private String responseMediaUrl;
+
+    @Schema(description = "缩略图的媒体 id", example = "123456")
+    private String responseThumbMediaId;
+    @Schema(description = "缩略图的媒体 URL", example = "https://www.iocoder.cn/xxx.jpg")
+    private String responseThumbMediaUrl;
+
+    @Schema(description = "回复的标题", example = "视频标题")
+    private String responseTitle;
+    @Schema(description = "回复的描述", example = "视频描述")
+    private String responseDescription;
+
+    @Schema(description = "回复的图文消息，消息类型为 NEWS 时使用")
+    private List<MpMessageDO.Article> responseArticles;
+
+    @Schema(description = "回复的音乐链接", example = "https://www.iocoder.cn/xxx.mp3")
+    private String responseMusicUrl;
+    @Schema(description = "高质量音乐链接", example = "https://www.iocoder.cn/xxx.mp3")
+    private String responseHqMusicUrl;
+
+    // ==================== 其它 ====================
 
     @Schema(description = "主键", requiredMode = Schema.RequiredMode.REQUIRED, example = "1024")
     private Long id;

@@ -9,6 +9,11 @@ import org.apache.ibatis.annotations.Mapper;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * PMS 工作项看板状态 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface PmsWorkItemStatusMapper extends BaseMapperX<PmsWorkItemStatusDO> {
 
@@ -35,24 +40,31 @@ public interface PmsWorkItemStatusMapper extends BaseMapperX<PmsWorkItemStatusDO
                 .eq(PmsWorkItemStatusDO::getName, name));
     }
 
-    default void updateDefaultStatusByProjectIdAndWorkItemType(Long projectId, Integer workItemType,
-                                                               Long defaultStatusId) {
-        update(null, new LambdaUpdateWrapper<PmsWorkItemStatusDO>()
-                .set(PmsWorkItemStatusDO::getDefaultStatus, false)
+    /**
+     * 切换项目下某种工作项类型的初始状态：先把该类型的全部状态置为非初始，再把指定状态置为初始
+     *
+     * @param projectId 项目编号
+     * @param workItemType 工作项类型
+     * @param defaultStatusId 新的初始状态编号
+     */
+    default void updateListDefaultStatusByProjectIdAndWorkItemType(Long projectId, Integer workItemType,
+                                                                   Long defaultStatusId) {
+        PmsWorkItemStatusDO nonDefaultUpdateObj = new PmsWorkItemStatusDO().setDefaultStatus(false);
+        update(nonDefaultUpdateObj, new LambdaUpdateWrapper<PmsWorkItemStatusDO>()
                 .eq(PmsWorkItemStatusDO::getProjectId, projectId)
                 .eq(PmsWorkItemStatusDO::getWorkItemType, workItemType));
-        update(null, new LambdaUpdateWrapper<PmsWorkItemStatusDO>()
-                .set(PmsWorkItemStatusDO::getDefaultStatus, true)
+        PmsWorkItemStatusDO defaultUpdateObj = new PmsWorkItemStatusDO().setDefaultStatus(true);
+        update(defaultUpdateObj, new LambdaUpdateWrapper<PmsWorkItemStatusDO>()
                 .eq(PmsWorkItemStatusDO::getId, defaultStatusId)
                 .eq(PmsWorkItemStatusDO::getProjectId, projectId)
                 .eq(PmsWorkItemStatusDO::getWorkItemType, workItemType));
     }
 
-    default void deleteByProjectId(Long projectId) {
+    default void deleteListByProjectId(Long projectId) {
         delete(PmsWorkItemStatusDO::getProjectId, projectId);
     }
 
-    default void updateBoardNameByProjectIdAndWorkItemType(Long projectId, Integer workItemType, String boardName) {
+    default void updateListBoardNameByProjectIdAndWorkItemType(Long projectId, Integer workItemType, String boardName) {
         update(null, new LambdaUpdateWrapper<PmsWorkItemStatusDO>()
                 .set(PmsWorkItemStatusDO::getBoardName, boardName)
                 .eq(PmsWorkItemStatusDO::getProjectId, projectId)

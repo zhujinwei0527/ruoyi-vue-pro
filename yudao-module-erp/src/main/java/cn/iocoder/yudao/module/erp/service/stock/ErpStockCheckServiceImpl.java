@@ -16,6 +16,7 @@ import cn.iocoder.yudao.module.erp.enums.ErpAuditStatus;
 import cn.iocoder.yudao.module.erp.enums.stock.ErpStockRecordBizTypeEnum;
 import cn.iocoder.yudao.module.erp.service.product.ErpProductService;
 import cn.iocoder.yudao.module.erp.service.stock.bo.ErpStockRecordCreateReqBO;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -30,8 +31,6 @@ import java.util.Map;
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.*;
 import static cn.iocoder.yudao.module.erp.enums.ErrorCodeConstants.*;
-
-// TODO 芋艿：记录操作日志
 
 /**
  * ERP 库存盘点单 Service 实现类
@@ -94,7 +93,7 @@ public class ErpStockCheckServiceImpl implements ErpStockCheckService {
         // 2.1 更新盘点单
         ErpStockCheckDO updateObj = BeanUtils.toBean(updateReqVO, ErpStockCheckDO.class, in -> in
                 .setTotalCount(getSumValue(stockCheckItems, ErpStockCheckItemDO::getCount, BigDecimal::add))
-                .setTotalPrice(getSumValue(stockCheckItems, ErpStockCheckItemDO::getTotalPrice, BigDecimal::add)));
+                .setTotalPrice(getSumValue(stockCheckItems, ErpStockCheckItemDO::getTotalPrice, BigDecimal::add, BigDecimal.ZERO)));
         stockCheckMapper.updateById(updateObj);
         // 2.2 更新盘点单项
         updateStockCheckItemList(updateReqVO.getId(), stockCheckItems);
@@ -141,19 +140,28 @@ public class ErpStockCheckServiceImpl implements ErpStockCheckService {
         });
     }
 
-    private List<ErpStockCheckItemDO> validateStockCheckItems(List<ErpStockCheckSaveReqVO.Item> list) {
+    /**
+     * 校验盘点项的产品、仓库存在且已启用，并转换为盘点项列表
+     *
+     * 产品单位取产品当前的单位，合计金额由后端按单价、数量计算
+     */
+    @VisibleForTesting
+    List<ErpStockCheckItemDO> validateStockCheckItems(List<ErpStockCheckSaveReqVO.Item> list) {
         // 1.1 校验产品存在
-        List<ErpProductDO> productList = productService.validProductList(
+        List<ErpProductDO> productList = productService.validateProductList(
                 convertSet(list, ErpStockCheckSaveReqVO.Item::getProductId));
         Map<Long, ErpProductDO> productMap = convertMap(productList, ErpProductDO::getId);
         // 1.2 校验仓库存在
-        warehouseService.validWarehouseList(convertSet(list, ErpStockCheckSaveReqVO.Item::getWarehouseId));
+        warehouseService.validateWarehouseList(convertSet(list, ErpStockCheckSaveReqVO.Item::getWarehouseId));
         // 2. 转化为 ErpStockCheckItemDO 列表
         return convertList(list, o -> BeanUtils.toBean(o, ErpStockCheckItemDO.class, item -> item
                 .setProductUnitId(productMap.get(item.getProductId()).getUnitId())
                 .setTotalPrice(MoneyUtils.priceMultiply(item.getProductPrice(), item.getCount()))));
     }
 
+    /**
+     * 按盘点单编号整组更新盘点项：对比新老数据后，批量新增、修改、删除
+     */
     private void updateStockCheckItemList(Long id, List<ErpStockCheckItemDO> newList) {
         // 第一步，对比新老数据，获得添加、修改、删除的列表
         List<ErpStockCheckItemDO> oldList = stockCheckItemMapper.selectListByCheckId(id);
@@ -175,7 +183,7 @@ public class ErpStockCheckServiceImpl implements ErpStockCheckService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteStockCheck(List<Long> ids) {
+    public void deleteStockCheckList(List<Long> ids) {
         // 1. 校验不处于已审批
         List<ErpStockCheckDO> stockChecks = stockCheckMapper.selectByIds(ids);
         if (CollUtil.isEmpty(stockChecks)) {
@@ -187,16 +195,23 @@ public class ErpStockCheckServiceImpl implements ErpStockCheckService {
             }
         });
 
-        // 2. 遍历删除，并记录操作日志
+        // 2. 遍历删除
         stockChecks.forEach(stockCheck -> {
             // 2.1 删除盘点单
             stockCheckMapper.deleteById(stockCheck.getId());
             // 2.2 删除盘点单项
-            stockCheckItemMapper.deleteByCheckId(stockCheck.getId());
+            stockCheckItemMapper.deleteListByCheckId(stockCheck.getId());
         });
     }
 
-    private ErpStockCheckDO validateStockCheckExists(Long id) {
+    /**
+     * 校验库存盘点单存在
+     *
+     * @param id 编号
+     * @return 库存盘点单
+     */
+    @VisibleForTesting
+    ErpStockCheckDO validateStockCheckExists(Long id) {
         ErpStockCheckDO stockCheck = stockCheckMapper.selectById(id);
         if (stockCheck == null) {
             throw exception(STOCK_CHECK_NOT_EXISTS);
@@ -213,8 +228,6 @@ public class ErpStockCheckServiceImpl implements ErpStockCheckService {
     public PageResult<ErpStockCheckDO> getStockCheckPage(ErpStockCheckPageReqVO pageReqVO) {
         return stockCheckMapper.selectPage(pageReqVO);
     }
-
-    // ==================== 盘点项 ====================
 
     @Override
     public List<ErpStockCheckItemDO> getStockCheckItemListByCheckId(Long checkId) {

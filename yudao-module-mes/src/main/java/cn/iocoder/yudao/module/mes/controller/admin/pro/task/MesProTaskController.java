@@ -9,7 +9,7 @@ import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.framework.excel.core.util.ExcelUtils;
-import cn.iocoder.yudao.module.mes.controller.admin.pro.task.vo.GanttDataRespVO;
+import cn.iocoder.yudao.module.mes.controller.admin.pro.task.vo.MesProGanttDataRespVO;
 import cn.iocoder.yudao.module.mes.controller.admin.pro.task.vo.MesProTaskPageReqVO;
 import cn.iocoder.yudao.module.mes.controller.admin.pro.task.vo.MesProTaskRespVO;
 import cn.iocoder.yudao.module.mes.controller.admin.pro.task.vo.MesProTaskSaveReqVO;
@@ -36,7 +36,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -44,7 +51,13 @@ import javax.validation.Valid;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.apilog.core.enums.OperateTypeEnum.EXPORT;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
@@ -75,7 +88,7 @@ public class MesProTaskController {
     private MesProRouteProcessService routeProcessService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建生产任务")
+    @Operation(summary = "新增生产任务")
     @PreAuthorize("@ss.hasPermission('mes:pro-task:create')")
     public CommonResult<Long> createTask(@Valid @RequestBody MesProTaskSaveReqVO createReqVO) {
         return success(taskService.createTask(createReqVO));
@@ -99,7 +112,7 @@ public class MesProTaskController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得生产任务")
+    @Operation(summary = "查询生产任务")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('mes:pro-task:query')")
     public CommonResult<MesProTaskRespVO> getTask(@RequestParam("id") Long id) {
@@ -111,7 +124,7 @@ public class MesProTaskController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得生产任务分页")
+    @Operation(summary = "查询生产任务分页")
     @PreAuthorize("@ss.hasPermission('mes:pro-task:query')")
     public CommonResult<PageResult<MesProTaskRespVO>> getTaskPage(@Valid MesProTaskPageReqVO pageReqVO) {
         PageResult<MesProTaskDO> pageResult = taskService.getTaskPage(pageReqVO);
@@ -119,9 +132,9 @@ public class MesProTaskController {
     }
 
     @GetMapping("/gantt-list")
-    @Operation(summary = "获得甘特图任务列表", description = "后端组装工单=project + 任务=task 列表")
+    @Operation(summary = "查询甘特图任务列表", description = "后端组装工单=project + 任务=task 列表")
     @PreAuthorize("@ss.hasPermission('mes:pro-task:query')")
-    public CommonResult<List<GanttDataRespVO>> listGanttTaskList(@Valid MesProWorkOrderPageReqVO reqVO) {
+    public CommonResult<List<MesProGanttDataRespVO>> listGanttTaskList(@Valid MesProWorkOrderPageReqVO reqVO) {
         // 1.1 查询匹配的工单（不分页）
         reqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
         List<MesProWorkOrderDO> workOrders = workOrderService.getWorkOrderPage(reqVO).getList();
@@ -134,7 +147,7 @@ public class MesProTaskController {
         Map<Long, List<MesProTaskDO>> taskMap = convertMultiMap(allTasks, MesProTaskDO::getWorkOrderId);
 
         // 2.1 查询关联数据
-        java.util.Set<Long> allItemIds = new java.util.HashSet<>();
+        Set<Long> allItemIds = new HashSet<>();
         allItemIds.addAll(convertSet(workOrders, MesProWorkOrderDO::getProductId));
         allItemIds.addAll(convertSet(allTasks, MesProTaskDO::getItemId));
         Map<Long, MesMdItemDO> itemMap = itemService.getItemMap(allItemIds);
@@ -145,12 +158,12 @@ public class MesProTaskController {
         Map<Long, MesProProcessDO> processMap = processService.getProcessMap(
                 convertSet(allTasks, MesProTaskDO::getProcessId));
         // 2.2 组装甘特图数据
-        List<GanttDataRespVO> ganttData = new java.util.ArrayList<>();
+        List<MesProGanttDataRespVO> ganttData = new ArrayList<>();
         for (MesProWorkOrderDO workOrder : workOrders) {
             // 2.2.a 工单 -> project 行
             MesMdItemDO item = itemMap.get(workOrder.getProductId());
             String productName = item != null ? item.getName() : "";
-            GanttDataRespVO woData = new GanttDataRespVO()
+            MesProGanttDataRespVO woData = new MesProGanttDataRespVO()
                     .setId(MesBizTypeConstants.PRO_WORKORDER + "_" + workOrder.getId())
                     .setOriginalId(workOrder.getId())
                     .setType(MesBizTypeConstants.PRO_WORKORDER)
@@ -170,7 +183,7 @@ public class MesProTaskController {
                 MesMdWorkstationDO ws = workstationMap.get(task.getWorkstationId());
                 MesProProcessDO proc = processMap.get(task.getProcessId());
                 MesMdItemDO taskItem = itemMap.get(task.getItemId());
-                GanttDataRespVO tData = new GanttDataRespVO()
+                MesProGanttDataRespVO tData = new MesProGanttDataRespVO()
                         .setId(MesBizTypeConstants.PRO_TASK + "_" + task.getId())
                         .setOriginalId(task.getId())
                         .setType(MesBizTypeConstants.PRO_TASK)
@@ -201,7 +214,7 @@ public class MesProTaskController {
         ExcelUtils.write(response, "生产任务.xls", "数据", MesProTaskRespVO.class, voList);
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private List<MesProTaskRespVO> buildTaskRespVOList(List<MesProTaskDO> list) {
         if (CollUtil.isEmpty(list)) {

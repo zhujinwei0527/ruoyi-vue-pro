@@ -2,12 +2,17 @@ package cn.iocoder.yudao.module.hrm.dal.mysql.salary.slip;
 
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
-import cn.iocoder.yudao.framework.mybatis.core.query.QueryWrapperX;
+import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
 import cn.iocoder.yudao.module.hrm.dal.dataobject.salary.slip.HrmSalarySlipTemplateDO;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
 
+/**
+ * HRM 工资条模板 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface HrmSalarySlipTemplateMapper extends BaseMapperX<HrmSalarySlipTemplateDO> {
 
@@ -25,11 +30,10 @@ public interface HrmSalarySlipTemplateMapper extends BaseMapperX<HrmSalarySlipTe
      * @return 平台级默认工资条模板
      */
     default HrmSalarySlipTemplateDO selectGlobalDefaultTemplate() {
-        return selectOne(new QueryWrapperX<HrmSalarySlipTemplateDO>()
-                .eq("tenant_id", 0L)
-                .eq("default_status", true)
-                .orderByDesc("id")
-                .limitN(1));
+        return selectFirstOne(new LambdaQueryWrapperX<HrmSalarySlipTemplateDO>()
+                .eq(HrmSalarySlipTemplateDO::getTenantId, TenantUtils.GLOBAL_TENANT_ID)
+                .eq(HrmSalarySlipTemplateDO::getDefaultStatus, true)
+                .orderByDesc(HrmSalarySlipTemplateDO::getId));
     }
 
 }

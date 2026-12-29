@@ -31,6 +31,12 @@ public interface ApiErrorLogMapper extends BaseMapperX<ApiErrorLogDO> {
         );
     }
 
+    default int updateByIdAndProcessStatus(Long id, Integer processStatus, ApiErrorLogDO updateObj) {
+        return update(updateObj, new LambdaQueryWrapperX<ApiErrorLogDO>()
+                .eq(ApiErrorLogDO::getId, id)
+                .eq(ApiErrorLogDO::getProcessStatus, processStatus));
+    }
+
     /**
      * 物理删除指定时间之前的日志
      *
@@ -38,7 +44,7 @@ public interface ApiErrorLogMapper extends BaseMapperX<ApiErrorLogDO> {
      * @param limit      删除条数，防止一次删除太多
      * @return 删除条数
      */
-    @Delete("DELETE FROM infra_api_error_log WHERE create_time < #{createTime} LIMIT #{limit}")
-    Integer deleteByCreateTimeLt(@Param("createTime") LocalDateTime createTime, @Param("limit") Integer limit);
+    @Delete("${@cn.iocoder.yudao.framework.mybatis.core.util.SqlDialectUtils@deleteBatchByLessThan('infra_api_error_log', 'create_time', 'createTime', 'limit')}")
+    Integer deleteListByCreateTimeLt(@Param("createTime") LocalDateTime createTime, @Param("limit") Integer limit);
 
 }

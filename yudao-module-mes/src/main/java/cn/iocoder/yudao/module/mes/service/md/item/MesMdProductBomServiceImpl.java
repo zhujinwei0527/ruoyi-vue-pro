@@ -7,12 +7,17 @@ import cn.iocoder.yudao.module.mes.controller.admin.md.item.vo.bom.MesMdProductB
 import cn.iocoder.yudao.module.mes.controller.admin.md.item.vo.bom.MesMdProductBomSaveReqVO;
 import cn.iocoder.yudao.module.mes.dal.dataobject.md.item.MesMdProductBomDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.md.item.MesMdProductBomMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
-import java.util.*;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertMultiMap2;
@@ -61,11 +66,15 @@ public class MesMdProductBomServiceImpl implements MesMdProductBomService {
         productBomMapper.updateById(updateObj);
     }
 
-    private void validateProductBomSaveData(MesMdProductBomSaveReqVO reqVO) {
+    /**
+     * 校验产品 BOM 的保存数据：产品、BOM 物料都存在，且不是同一个物料
+     */
+    @VisibleForTesting
+    void validateProductBomSaveData(MesMdProductBomSaveReqVO reqVO) {
         // 校验物料产品存在
-        validateItemExists(reqVO.getItemId());
+        itemService.validateItemExists(reqVO.getItemId());
         // 校验BOM物料存在
-        validateItemExists(reqVO.getBomItemId());
+        itemService.validateItemExists(reqVO.getBomItemId());
         // 校验不能自引用
         if (reqVO.getItemId().equals(reqVO.getBomItemId())) {
             throw exception(MD_PRODUCT_BOM_SELF_REFERENCE);
@@ -80,15 +89,13 @@ public class MesMdProductBomServiceImpl implements MesMdProductBomService {
         productBomMapper.deleteById(id);
     }
 
-    private void validateProductBomExists(Long id) {
+    /**
+     * 校验产品 BOM 存在
+     */
+    @VisibleForTesting
+    void validateProductBomExists(Long id) {
         if (productBomMapper.selectById(id) == null) {
             throw exception(MD_PRODUCT_BOM_NOT_EXISTS);
-        }
-    }
-
-    private void validateItemExists(Long itemId) {
-        if (itemService.getItem(itemId) == null) {
-            throw exception(MD_ITEM_NOT_EXISTS);
         }
     }
 
@@ -101,7 +108,7 @@ public class MesMdProductBomServiceImpl implements MesMdProductBomService {
      */
     private boolean hasBomCycle(Long itemId, Long bomItemId) {
         // 1.1 获取所有已有的 BOM 记录
-        List<MesMdProductBomDO> allBoms = productBomMapper.selectAll();
+        List<MesMdProductBomDO> allBoms = productBomMapper.selectList();
         // 1.2 构建邻接表：parent -> Set<child>
         Map<Long, Set<Long>> graph = convertMultiMap2(allBoms,
                 MesMdProductBomDO::getItemId, MesMdProductBomDO::getBomItemId);
@@ -128,12 +135,12 @@ public class MesMdProductBomServiceImpl implements MesMdProductBomService {
 
     @Override
     public List<MesMdProductBomDO> getProductBomListByItemId(Long itemId) {
-        return productBomMapper.selectByItemId(itemId);
+        return productBomMapper.selectListByItemId(itemId);
     }
 
     @Override
     public List<MesMdProductBomDO> getProductBomListByItemIds(Collection<Long> itemIds) {
-        return productBomMapper.selectByItemIds(itemIds);
+        return productBomMapper.selectListByItemIds(itemIds);
     }
 
     @Override

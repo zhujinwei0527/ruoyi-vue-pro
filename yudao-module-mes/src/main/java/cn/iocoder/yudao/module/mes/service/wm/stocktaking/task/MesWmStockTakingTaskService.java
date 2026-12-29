@@ -7,6 +7,9 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.wm.stocktaking.task.MesWmStock
 
 import javax.validation.Valid;
 
+import java.util.Collection;
+import java.util.Set;
+
 /**
  * MES 盘点任务 Service 接口
  *
@@ -15,7 +18,7 @@ import javax.validation.Valid;
 public interface MesWmStockTakingTaskService {
 
     /**
-     * 创建盘点任务
+     * 新增盘点任务
      *
      * @param createReqVO 创建信息
      * @return 盘点任务编号
@@ -58,7 +61,7 @@ public interface MesWmStockTakingTaskService {
     void cancelStockTakingTask(Long id);
 
     /**
-     * 获得盘点任务
+     * 查询盘点任务
      *
      * @param id 盘点任务编号
      * @return 盘点任务
@@ -74,7 +77,7 @@ public interface MesWmStockTakingTaskService {
     MesWmStockTakingTaskDO validateStockTakingTaskExists(Long id);
 
     /**
-     * 校验盘点任务存在，并且处于【准备中】状态
+     * 校验盘点任务存在，并且处于【草稿】状态
      *
      * @param id 盘点任务编号
      * @return 盘点任务
@@ -90,11 +93,19 @@ public interface MesWmStockTakingTaskService {
     MesWmStockTakingTaskDO validateStockTakingTaskExistsAndApproving(Long id);
 
     /**
-     * 分页查询盘点任务
+     * 查询盘点任务分页
      *
      * @param pageReqVO 分页查询条件
-     * @return 盘点任务分页结果
+     * @return 盘点任务分页
      */
     PageResult<MesWmStockTakingTaskDO> getStockTakingTaskPage(MesWmStockTakingTaskPageReqVO pageReqVO);
+
+    /**
+     * 查询被【盘点中】且开启冻结的盘点任务占用的库存台账编号
+     *
+     * @param materialStockIds 库存台账编号集合
+     * @return 其中被盘点任务冻结的库存台账编号集合
+     */
+    Set<Long> getFrozenMaterialStockIds(Collection<Long> materialStockIds);
 
 }

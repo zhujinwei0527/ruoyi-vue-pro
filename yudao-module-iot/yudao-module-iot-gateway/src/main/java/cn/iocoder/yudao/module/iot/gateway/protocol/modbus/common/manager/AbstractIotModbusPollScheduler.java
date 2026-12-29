@@ -8,7 +8,13 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -22,7 +28,6 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
  * 子类只需实现 {@link #pollPoint(Long, Long)} 定义具体的轮询动作。
  * 如需将多个点位合并为一个轮询任务，可覆盖 {@link #buildPollTasks(IotModbusDeviceConfigRespDTO)}
  * 和 {@link #pollTask(Long, String)}。
- * <p>
  *
  * @author 芋道源码
  */
@@ -32,9 +37,9 @@ public abstract class AbstractIotModbusPollScheduler {
     protected final Vertx vertx;
 
     /**
-     * 同设备最小请求间隔（毫秒），防止 Modbus 设备性能不足时请求堆积
+     * 同设备最小请求间隔（毫秒），小于等于 0 表示不限制
      */
-    private static final long MIN_REQUEST_INTERVAL = 1000;
+    private final long minRequestInterval;
     /**
      * 每个设备请求队列的最大长度，超出时丢弃最旧请求
      */
@@ -54,12 +59,13 @@ public abstract class AbstractIotModbusPollScheduler {
      */
     private final Map<Long, Long> deviceLastRequestTime = new ConcurrentHashMap<>();
     /**
-     * per-device 延迟 timer 标记：deviceId -> 是否有延迟 timer 在等待
+     * 设备轮询队列的延迟定时器：deviceId -> timerId
      */
-    private final Map<Long, Boolean> deviceDelayTimerActive = new ConcurrentHashMap<>();
+    private final Map<Long, Long> deviceDelayTimerIds = new ConcurrentHashMap<>();
 
-    protected AbstractIotModbusPollScheduler(Vertx vertx) {
+    protected AbstractIotModbusPollScheduler(Vertx vertx, long minRequestInterval) {
         this.vertx = vertx;
+        this.minRequestInterval = minRequestInterval;
     }
 
     /**
@@ -124,7 +130,7 @@ public abstract class AbstractIotModbusPollScheduler {
             PollTimerInfo timerInfo = currentTimers.remove(taskKey);
             if (timerInfo != null) {
                 vertx.cancelTimer(timerInfo.getTimerId());
-                log.debug("[updatePolling][设备 {} 轮询任务 {} 定时器已删除]", deviceId, taskKey);
+                log.debug("[updatePolling][设备({}) 轮询任务({}) 定时器已删除]", deviceId, taskKey);
             }
         }
 
@@ -141,7 +147,7 @@ public abstract class AbstractIotModbusPollScheduler {
                 Long timerId = createPollTimer(deviceId, taskKey, newPollInterval);
                 if (timerId != null) {
                     currentTimers.put(taskKey, new PollTimerInfo(timerId, newPollInterval));
-                    log.debug("[updatePolling][设备 {} 轮询任务 {} 定时器已创建, interval={}ms]",
+                    log.debug("[updatePolling][设备({}) 轮询任务({}) 定时器已创建，interval({}) ms]",
                             deviceId, taskKey, newPollInterval);
                 }
             } else if (!Objects.equals(existingTimer.getPollInterval(), newPollInterval)) {
@@ -150,7 +156,7 @@ public abstract class AbstractIotModbusPollScheduler {
                 Long timerId = createPollTimer(deviceId, taskKey, newPollInterval);
                 if (timerId != null) {
                     currentTimers.put(taskKey, new PollTimerInfo(timerId, newPollInterval));
-                    log.debug("[updatePolling][设备 {} 轮询任务 {} 定时器已更新, interval={}ms -> {}ms]",
+                    log.debug("[updatePolling][设备({}) 轮询任务({}) 定时器已更新，旧 interval({}) ms 新 interval({}) ms]",
                             deviceId, taskKey, existingTimer.getPollInterval(), newPollInterval);
                 } else {
                     currentTimers.remove(taskKey);
@@ -180,7 +186,7 @@ public abstract class AbstractIotModbusPollScheduler {
             try {
                 submitPollRequest(deviceId, taskKey);
             } catch (Exception e) {
-                log.error("[createPollTimer][轮询任务失败, deviceId={}, taskKey={}]", deviceId, taskKey, e);
+                log.error("[createPollTimer][轮询任务失败, deviceId({}), taskKey({})]", deviceId, taskKey, e);
             }
         });
     }
@@ -189,14 +195,21 @@ public abstract class AbstractIotModbusPollScheduler {
 
     /**
      * 提交轮询请求到设备请求队列（保证同设备请求间隔）
+     * <p>
+     * 子类可覆盖：例如 TCP Client 的连接本身已串行执行，只需防止同一任务重入
      */
-    private void submitPollRequest(Long deviceId, String taskKey) {
+    protected void submitPollRequest(Long deviceId, String taskKey) {
+        // 未启用限速时，直接执行轮询
+        if (minRequestInterval <= 0) {
+            pollTask(deviceId, taskKey);
+            return;
+        }
         // 1. 【重要】将请求添加到设备的请求队列
         Queue<Runnable> queue = deviceRequestQueues.computeIfAbsent(deviceId, k -> new ConcurrentLinkedQueue<>());
         while (queue.size() >= MAX_QUEUE_SIZE) {
             // 超出上限时，丢弃最旧的请求
             queue.poll();
-            log.warn("[submitPollRequest][设备 {} 请求队列已满({}), 丢弃最旧请求]", deviceId, MAX_QUEUE_SIZE);
+            log.warn("[submitPollRequest][设备({}) 请求队列已满({}), 丢弃最旧请求]", deviceId, MAX_QUEUE_SIZE);
         }
         queue.offer(() -> pollTask(deviceId, taskKey));
 
@@ -213,7 +226,7 @@ public abstract class AbstractIotModbusPollScheduler {
             return;
         }
         // 检查是否已有延迟 timer 在等待
-        if (Boolean.TRUE.equals(deviceDelayTimerActive.get(deviceId))) {
+        if (deviceDelayTimerIds.containsKey(deviceId)) {
             return;
         }
 
@@ -221,8 +234,8 @@ public abstract class AbstractIotModbusPollScheduler {
         long now = System.currentTimeMillis();
         long lastTime = deviceLastRequestTime.getOrDefault(deviceId, 0L);
         long elapsed = now - lastTime;
-        if (elapsed < MIN_REQUEST_INTERVAL) {
-            scheduleNextRequest(deviceId, MIN_REQUEST_INTERVAL - elapsed);
+        if (elapsed < minRequestInterval) {
+            scheduleNextRequest(deviceId, queue, minRequestInterval - elapsed);
             return;
         }
 
@@ -235,34 +248,36 @@ public abstract class AbstractIotModbusPollScheduler {
         task.run();
         // 继续处理队列中的下一个（如果有的话，需要延迟）
         if (CollUtil.isNotEmpty(queue)) {
-            scheduleNextRequest(deviceId);
+            scheduleNextRequest(deviceId, queue, minRequestInterval);
         }
     }
 
-    private void scheduleNextRequest(Long deviceId) {
-        scheduleNextRequest(deviceId, MIN_REQUEST_INTERVAL);
-    }
-
-    private void scheduleNextRequest(Long deviceId, long delayMs) {
-        deviceDelayTimerActive.put(deviceId, true);
-        vertx.setTimer(delayMs, id -> {
-            deviceDelayTimerActive.put(deviceId, false);
-            Queue<Runnable> queue = deviceRequestQueues.get(deviceId);
-            if (CollUtil.isEmpty(queue)) {
-                return;
+    /**
+     * 延迟 delayMs 后执行设备队列中的下一个请求：每台设备最多一个延迟定时器，队列被替换（停止、重连）后旧回调不再执行
+     */
+    private void scheduleNextRequest(Long deviceId, Queue<Runnable> queue, long delayMs) {
+        deviceDelayTimerIds.computeIfAbsent(deviceId, key -> {
+            // 1. 只为当前轮询队列创建延迟定时器，每台设备最多一个
+            if (deviceRequestQueues.get(deviceId) != queue) {
+                return null;
             }
-
-            // 满足间隔要求，立即执行
-            Runnable task = queue.poll();
-            if (task == null) {
-                return;
-            }
-            deviceLastRequestTime.put(deviceId, System.currentTimeMillis());
-            task.run();
-            // 继续处理队列中的下一个（如果有的话，需要延迟）
-            if (CollUtil.isNotEmpty(queue)) {
-                scheduleNextRequest(deviceId);
-            }
+            return vertx.setTimer(delayMs, id -> {
+                // 2. 确认定时器和队列仍属于当前轮询，避免重连后执行旧回调
+                if (!deviceDelayTimerIds.remove(deviceId, id) || deviceRequestQueues.get(deviceId) != queue) {
+                    return;
+                }
+                // 3. 取出一个请求，记录执行时间
+                Runnable task = queue.poll();
+                if (task == null) {
+                    return;
+                }
+                deviceLastRequestTime.put(deviceId, System.currentTimeMillis());
+                task.run();
+                // 4. 队列还有请求时，按最小间隔安排下一次执行
+                if (CollUtil.isNotEmpty(queue)) {
+                    scheduleNextRequest(deviceId, queue, minRequestInterval);
+                }
+            });
         });
     }
 
@@ -300,8 +315,11 @@ public abstract class AbstractIotModbusPollScheduler {
         // 清理请求队列
         deviceRequestQueues.remove(deviceId);
         deviceLastRequestTime.remove(deviceId);
-        deviceDelayTimerActive.remove(deviceId);
-        log.debug("[stopPolling][设备 {} 停止了 {} 个轮询定时器]", deviceId,
+        Long delayTimerId = deviceDelayTimerIds.remove(deviceId);
+        if (delayTimerId != null) {
+            vertx.cancelTimer(delayTimerId);
+        }
+        log.debug("[stopPolling][设备({}) 停止轮询定时器数量({})]", deviceId,
                 CollUtil.isEmpty(timers) ? 0 : timers.size());
     }
 

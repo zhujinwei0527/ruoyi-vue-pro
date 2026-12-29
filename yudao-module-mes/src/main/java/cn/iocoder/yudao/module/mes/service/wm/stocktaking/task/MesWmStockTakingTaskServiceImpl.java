@@ -13,16 +13,21 @@ import cn.iocoder.yudao.module.mes.enums.wm.MesWmStockTakingTaskStatusEnum;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
 import cn.iocoder.yudao.module.mes.service.wm.stocktaking.plan.MesWmStockTakingPlanService;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertList;
+import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
 import static cn.iocoder.yudao.module.mes.enums.ErrorCodeConstants.*;
 
 /**
@@ -41,10 +46,10 @@ public class MesWmStockTakingTaskServiceImpl implements MesWmStockTakingTaskServ
     private MesWmMaterialStockService materialStockService;
     @Resource
     private MesWmStockTakingPlanService stockTakingPlanService;
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     @Resource
     private MesWmStockTakingTaskLineService stockTakingTaskLineService;
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     @Resource
     private MesWmStockTakingTaskResultService stockTakingTaskResultService;
 
@@ -56,7 +61,7 @@ public class MesWmStockTakingTaskServiceImpl implements MesWmStockTakingTaskServ
     public Long createStockTakingTask(MesWmStockTakingTaskSaveReqVO createReqVO) {
         // 1.1 校验 code 唯一
         validateStockTakingTaskCodeUnique(null, createReqVO.getCode());
-        // 1.2 校验方案存在
+        // 1.2 校验盘点人存在
         adminUserApi.validateUser(createReqVO.getUserId());
         // 1.3 校验方案可用（如果有 planId）
         if (createReqVO.getPlanId() != null) {
@@ -82,7 +87,7 @@ public class MesWmStockTakingTaskServiceImpl implements MesWmStockTakingTaskServ
         validateStockTakingTaskExistsAndPrepare(updateReqVO.getId());
         // 1.2 校验 code 唯一
         validateStockTakingTaskCodeUnique(updateReqVO.getId(), updateReqVO.getCode());
-        // 1.3 校验方案存在
+        // 1.3 校验盘点人存在
         adminUserApi.validateUser(updateReqVO.getUserId());
         // 1.4 校验方案可用（如果有 planId）
         if (updateReqVO.getPlanId() != null) {
@@ -201,16 +206,38 @@ public class MesWmStockTakingTaskServiceImpl implements MesWmStockTakingTaskServ
         return stockTakingTaskMapper.selectPage(pageReqVO);
     }
 
+    @Override
+    public Set<Long> getFrozenMaterialStockIds(Collection<Long> materialStockIds) {
+        List<MesWmStockTakingTaskLineDO> lines = stockTakingTaskLineService
+                .getStockTakingTaskLineListByMaterialStockIds(materialStockIds);
+        if (CollUtil.isEmpty(lines)) {
+            return Collections.emptySet();
+        }
+        List<MesWmStockTakingTaskDO> tasks = stockTakingTaskMapper.selectListByIdsAndFrozenAndStatus(
+                convertSet(lines, MesWmStockTakingTaskLineDO::getTaskId), true,
+                MesWmStockTakingTaskStatusEnum.APPROVING.getStatus());
+        Set<Long> taskIds = convertSet(tasks, MesWmStockTakingTaskDO::getId);
+        return convertSet(lines, MesWmStockTakingTaskLineDO::getMaterialStockId,
+                line -> taskIds.contains(line.getTaskId()));
+    }
+
+    /**
+     * 冻结或解冻盘点任务行关联的库存台账
+     */
     private void updateMaterialStockFrozen(List<MesWmStockTakingTaskLineDO> lines, boolean frozen) {
         if (CollUtil.isEmpty(lines)) {
             return;
         }
         List<Long> materialStockIds = convertList(lines,
                 MesWmStockTakingTaskLineDO::getMaterialStockId, line -> line.getMaterialStockId() != null);
-        materialStockService.updateMaterialStockFrozen(materialStockIds, frozen);
+        materialStockService.updateMaterialStockListFrozen(materialStockIds, frozen);
     }
 
-    private void validateStockTakingTaskCodeUnique(Long id, String code) {
+    /**
+     * 校验盘点任务编码唯一
+     */
+    @VisibleForTesting
+    void validateStockTakingTaskCodeUnique(Long id, String code) {
         MesWmStockTakingTaskDO task = stockTakingTaskMapper.selectByCode(code);
         if (task == null) {
             return;

@@ -7,9 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 import java.time.LocalDateTime;
 
@@ -21,8 +19,6 @@ import java.time.LocalDateTime;
 @TableName("fms_account_set")
 @KeySequence("fms_account_set_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -58,7 +54,7 @@ public class FmsAccountSetDO extends BaseDO {
      */
     private String legalRepresentative;
     /**
-     * 身份证号
+     * 法人身份证号
      */
     private String legalRepresentativeIdNumber;
     /**
@@ -98,7 +94,7 @@ public class FmsAccountSetDO extends BaseDO {
      */
     private String email;
     /**
-     * 其他
+     * 其他联系方式
      */
     private String otherContact;
     /**

@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.qc.indicator.vo.MesQcIndicat
 import cn.iocoder.yudao.module.mes.dal.dataobject.qc.indicator.MesQcIndicatorDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.qc.indicator.MesQcIndicatorMapper;
 import cn.iocoder.yudao.module.mes.enums.qc.MesQcResultValueTypeEnum;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -67,7 +68,11 @@ public class MesQcIndicatorServiceImpl implements MesQcIndicatorService {
         indicatorMapper.deleteById(id);
     }
 
-    private void validateIndicatorSaveData(Long id, MesQcIndicatorSaveReqVO saveReqVO) {
+    /**
+     * 校验质检指标的保存数据：编码、名称唯一，结果值属性与结果值类型匹配
+     */
+    @VisibleForTesting
+    void validateIndicatorSaveData(Long id, MesQcIndicatorSaveReqVO saveReqVO) {
         // 校验编码唯一
         validateIndicatorCodeUnique(id, saveReqVO.getCode());
         // 校验名称唯一
@@ -76,13 +81,21 @@ public class MesQcIndicatorServiceImpl implements MesQcIndicatorService {
         validateResultSpecification(saveReqVO.getResultType(), saveReqVO.getResultSpecification());
     }
 
-    private void validateIndicatorExists(Long id) {
+    /**
+     * 校验质检指标存在
+     */
+    @VisibleForTesting
+    void validateIndicatorExists(Long id) {
         if (indicatorMapper.selectById(id) == null) {
             throw exception(QC_INDICATOR_NOT_EXISTS);
         }
     }
 
-    private void validateIndicatorCodeUnique(Long id, String code) {
+    /**
+     * 校验质检指标编码唯一
+     */
+    @VisibleForTesting
+    void validateIndicatorCodeUnique(Long id, String code) {
         MesQcIndicatorDO indicator = indicatorMapper.selectByCode(code);
         if (indicator == null) {
             return;
@@ -92,7 +105,11 @@ public class MesQcIndicatorServiceImpl implements MesQcIndicatorService {
         }
     }
 
-    private void validateIndicatorNameUnique(Long id, String name) {
+    /**
+     * 校验质检指标名称唯一
+     */
+    @VisibleForTesting
+    void validateIndicatorNameUnique(Long id, String name) {
         MesQcIndicatorDO indicator = indicatorMapper.selectByName(name);
         if (indicator == null) {
             return;
@@ -102,7 +119,11 @@ public class MesQcIndicatorServiceImpl implements MesQcIndicatorService {
         }
     }
 
-    private void validateResultSpecification(Integer resultType, String resultSpecification) {
+    /**
+     * 校验结果值属性：结果值类型是文件或字典时必填
+     */
+    @VisibleForTesting
+    void validateResultSpecification(Integer resultType, String resultSpecification) {
         if (ObjectUtils.equalsAny(resultType, MesQcResultValueTypeEnum.FILE.getType(),
                 MesQcResultValueTypeEnum.DICT.getType())) {
             if (StrUtil.isBlank(resultSpecification)) {

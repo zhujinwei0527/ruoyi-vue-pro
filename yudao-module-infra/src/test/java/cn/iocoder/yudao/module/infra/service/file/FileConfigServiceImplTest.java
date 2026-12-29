@@ -4,6 +4,8 @@ import cn.hutool.core.date.DatePattern;
 import cn.hutool.core.date.LocalDateTimeUtil;
 import cn.hutool.core.map.MapUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
+import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.framework.test.core.ut.BaseDbUnitTest;
 import cn.iocoder.yudao.module.infra.controller.admin.file.vo.config.FileConfigPageReqVO;
 import cn.iocoder.yudao.module.infra.controller.admin.file.vo.config.FileConfigSaveReqVO;
@@ -28,13 +30,13 @@ import java.util.Map;
 
 import static cn.hutool.core.util.RandomUtil.randomEle;
 import static cn.iocoder.yudao.framework.common.util.date.LocalDateTimeUtils.buildTime;
-import static cn.iocoder.yudao.framework.common.util.object.ObjectUtils.cloneIgnoreId;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertPojoEquals;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomLongId;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomPojo;
 import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.FILE_CONFIG_DELETE_FAIL_MASTER;
 import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.FILE_CONFIG_NOT_EXISTS;
+import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.FILE_CONFIG_STORAGE_INVALID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -98,7 +100,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         fileConfigService.updateFileConfig(reqVO);
-        // 校验是否更新正确
+        // 断言
         FileConfigDO fileConfig = fileConfigMapper.selectById(reqVO.getId()); // 获取最新的
         assertPojoEquals(reqVO, fileConfig, "config");
         assertEquals("/yunai2", ((LocalFileClientConfig) fileConfig.getConfig()).getBasePath());
@@ -108,11 +110,53 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
     }
 
     @Test
+    public void testUpdateFileConfig_storageNotChanged() {
+        // mock 数据
+        FileConfigDO dbFileConfig = randomPojo(FileConfigDO.class, o -> o.setStorage(FileStorageEnum.LOCAL.getStorage())
+                .setConfig(new LocalFileClientConfig().setBasePath("/yunai").setDomain("https://www.iocoder.cn")));
+        fileConfigMapper.insert(dbFileConfig);
+        // 准备参数（请求里的存储器与原配置不同）
+        FileConfigSaveReqVO reqVO = randomPojo(FileConfigSaveReqVO.class, o -> o.setId(dbFileConfig.getId())
+                .setStorage(FileStorageEnum.DB.getStorage())
+                .setConfig(MapUtil.<String, Object>builder().put("basePath", "/yunai2")
+                        .put("domain", "https://doc.iocoder.cn").build()));
+
+        // 调用
+        fileConfigService.updateFileConfig(reqVO);
+        // 断言：存储器沿用原值，配置按原存储器解析
+        FileConfigDO fileConfig = fileConfigMapper.selectById(reqVO.getId());
+        assertEquals(FileStorageEnum.LOCAL.getStorage(), fileConfig.getStorage());
+        assertEquals("/yunai2", ((LocalFileClientConfig) fileConfig.getConfig()).getBasePath());
+        assertEquals(reqVO.getName(), fileConfig.getName());
+    }
+
+    @Test
+    public void testUpdateFileConfig_storageInvalid() {
+        // mock 数据（历史数据：残留不合法的存储器）
+        FileConfigDO dbFileConfig = randomPojo(FileConfigDO.class, o -> o.setStorage(99)
+                .setConfig(new LocalFileClientConfig().setBasePath("/yunai").setDomain("https://www.iocoder.cn")));
+        fileConfigMapper.insert(dbFileConfig);
+        // 准备参数
+        FileConfigSaveReqVO reqVO = randomPojo(FileConfigSaveReqVO.class, o -> o.setId(dbFileConfig.getId())
+                .setStorage(FileStorageEnum.LOCAL.getStorage())
+                .setConfig(MapUtil.<String, Object>builder().put("basePath", "/yunai2")
+                        .put("domain", "https://doc.iocoder.cn").build()));
+
+        // 调用，并断言异常
+        assertServiceException(() -> fileConfigService.updateFileConfig(reqVO), FILE_CONFIG_STORAGE_INVALID, 99);
+        // 断言：数据未被修改
+        FileConfigDO fileConfig = fileConfigMapper.selectById(dbFileConfig.getId());
+        assertEquals(99, fileConfig.getStorage());
+        assertEquals(dbFileConfig.getName(), fileConfig.getName());
+        assertEquals("/yunai", ((LocalFileClientConfig) fileConfig.getConfig()).getBasePath());
+    }
+
+    @Test
     public void testUpdateFileConfig_notExists() {
         // 准备参数
         FileConfigSaveReqVO reqVO = randomPojo(FileConfigSaveReqVO.class);
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> fileConfigService.updateFileConfig(reqVO), FILE_CONFIG_NOT_EXISTS);
     }
 
@@ -126,7 +170,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         fileConfigService.updateFileConfigMaster(dbFileConfig.getId());
-        // 断言数据
+        // 断言
         assertTrue(fileConfigMapper.selectById(dbFileConfig.getId()).getMaster());
         assertFalse(fileConfigMapper.selectById(masterFileConfig.getId()).getMaster());
         // 验证 cache
@@ -135,7 +179,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testUpdateFileConfigMaster_notExists() {
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> fileConfigService.updateFileConfigMaster(randomLongId()), FILE_CONFIG_NOT_EXISTS);
     }
 
@@ -149,7 +193,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         fileConfigService.deleteFileConfig(id);
-        // 校验数据不存在了
+        // 断言
         assertNull(fileConfigMapper.selectById(id));
         // 验证 cache
         assertNull(fileConfigService.getClientCache().getIfPresent(id));
@@ -160,7 +204,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long id = randomLongId();
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> fileConfigService.deleteFileConfig(id), FILE_CONFIG_NOT_EXISTS);
     }
 
@@ -172,7 +216,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long id = dbFileConfig.getId();
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> fileConfigService.deleteFileConfig(id), FILE_CONFIG_DELETE_FAIL_MASTER);
     }
 
@@ -184,11 +228,12 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
         dbFileConfig.setCreateTime(LocalDateTimeUtil.parse("2020-01-23", DatePattern.NORM_DATE_PATTERN));// 等会查询到
         fileConfigMapper.insert(dbFileConfig);
         // 测试 name 不匹配
-        fileConfigMapper.insert(cloneIgnoreId(dbFileConfig, o -> o.setName("源码")));
+        fileConfigMapper.insert(BeanUtils.toBean(dbFileConfig, FileConfigDO.class, copy -> copy.setId(null).setName("源码")));
         // 测试 storage 不匹配
-        fileConfigMapper.insert(cloneIgnoreId(dbFileConfig, o -> o.setStorage(FileStorageEnum.DB.getStorage())));
+        fileConfigMapper.insert(BeanUtils.toBean(dbFileConfig, FileConfigDO.class, copy -> copy.setId(null).setStorage(FileStorageEnum.DB.getStorage())));
         // 测试 createTime 不匹配
-        fileConfigMapper.insert(cloneIgnoreId(dbFileConfig, o -> o.setCreateTime(LocalDateTimeUtil.parse("2020-11-23", DatePattern.NORM_DATE_PATTERN))));
+        fileConfigMapper.insert(BeanUtils.toBean(dbFileConfig, FileConfigDO.class, copy -> copy.setId(null)
+                .setCreateTime(LocalDateTimeUtil.parse("2020-11-23", DatePattern.NORM_DATE_PATTERN))));
         // 准备参数
         FileConfigPageReqVO reqVO = new FileConfigPageReqVO();
         reqVO.setName("芋道");
@@ -205,13 +250,13 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
     }
 
     @Test
-    public void testFileConfig() throws Exception {
+    public void testTestFileConfig() throws Exception {
         // mock 数据
         FileConfigDO dbFileConfig = randomFileConfigDO().setMaster(false);
         fileConfigMapper.insert(dbFileConfig);// @Sql: 先插入出一条存在的数据
         // 准备参数
         Long id = dbFileConfig.getId();
-        // mock 获得 Client
+        // mock 方法（client）
         FileClient fileClient = mock(FileClient.class);
         when(fileClientFactory.getFileClient(eq(id))).thenReturn(fileClient);
         when(fileClient.upload(any(), any(), any())).thenReturn("https://www.iocoder.cn");
@@ -239,7 +284,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
         fileConfigMapper.insert(fileConfig);
         // 准备参数
         Long id = fileConfig.getId();
-        // mock 获得 Client
+        // mock 方法（client）
         FileClient fileClient = new LocalFileClient(id, new LocalFileClientConfig());
         when(fileClientFactory.getFileClient(eq(id))).thenReturn(fileClient);
 
@@ -257,7 +302,7 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
         fileConfigMapper.insert(fileConfig);
         // 准备参数
         Long id = fileConfig.getId();
-        // mock 获得 Client
+        // mock 方法（client）
         FileClient fileClient = new LocalFileClient(id, new LocalFileClientConfig());
         when(fileClientFactory.getFileClient(eq(fileConfig.getId()))).thenReturn(fileClient);
 
@@ -268,13 +313,62 @@ public class FileConfigServiceImplTest extends BaseDbUnitTest {
                 eq(fileConfig.getConfig()));
     }
 
+    @Test
+    public void testFileConfigTypeHandler_currentAndLegacyTypes() throws Exception {
+        // 准备参数
+        FileConfigDO.FileClientConfigTypeHandler handler = new FileConfigDO.FileClientConfigTypeHandler(FileClientConfig.class);
+        for (FileStorageEnum storage : FileStorageEnum.values()) {
+            FileClientConfig config = storage.getConfigClass().getDeclaredConstructor().newInstance();
+            // 调用
+            String json = handler.toJson(config);
+            Object parsedConfig = handler.parse(json);
+            String legacyJson = json.replace(config.getClass().getName(), "legacy.package." + config.getClass().getSimpleName());
+            Object legacyConfig = handler.parse(legacyJson);
+            // 断言
+            assertEquals(config.getClass().getName(), JsonUtils.parseObject(json, "@class", String.class));
+            assertEquals(config.getClass(), parsedConfig.getClass());
+            assertEquals(config, parsedConfig);
+            assertEquals(config, legacyConfig);
+        }
+    }
+
+    @Test
+    public void testFileConfigTypeHandler_rejectsUnregisteredTypeWithoutConstruction() {
+        // 准备参数
+        FileConfigDO.FileClientConfigTypeHandler handler = new FileConfigDO.FileClientConfigTypeHandler(FileClientConfig.class);
+        EmptyFileClientConfig.constructed = 0;
+        String json = "{\"@class\":\"" + EmptyFileClientConfig.class.getName() + "\",\"secret\":\"synthetic-secret\"}";
+
+        // 调用，并断言异常
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> handler.parse(json));
+        // 断言：未构造未注册的类型，异常信息不包含配置内容
+        assertEquals(0, EmptyFileClientConfig.constructed);
+        assertFalse(error.getMessage().contains("synthetic-secret"));
+    }
+
+    @Test
+    public void testFileConfigTypeHandler_rejectsMissingUnknownAndNonConfigType() {
+        // 准备参数
+        FileConfigDO.FileClientConfigTypeHandler handler = new FileConfigDO.FileClientConfigTypeHandler(FileClientConfig.class);
+        for (String json : new String[]{"{}", "{\"@class\":42}", "not-json", "{\"@class\":\"unknown.MissingConfig\"}", "{\"@class\":\"java.lang.String\"}"}) {
+            // 调用，并断言异常
+            assertThrows(IllegalArgumentException.class, () -> handler.parse(json));
+        }
+    }
+
     private FileConfigDO randomFileConfigDO() {
         return randomPojo(FileConfigDO.class).setStorage(randomEle(FileStorageEnum.values()).getStorage())
-                .setConfig(new EmptyFileClientConfig());
+                .setConfig(new LocalFileClientConfig().setBasePath("/test").setDomain("https://example.invalid"));
     }
 
     @Data
     public static class EmptyFileClientConfig implements FileClientConfig, Serializable {
+
+        private static int constructed;
+
+        public EmptyFileClientConfig() {
+            constructed++;
+        }
 
     }
 

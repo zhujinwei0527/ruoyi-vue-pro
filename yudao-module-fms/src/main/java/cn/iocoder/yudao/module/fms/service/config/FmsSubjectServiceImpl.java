@@ -28,6 +28,7 @@ import cn.iocoder.yudao.module.fms.enums.config.FmsSubjectCategoryEnum;
 import cn.iocoder.yudao.module.fms.service.closing.FmsClosingSchemeService;
 import cn.iocoder.yudao.module.fms.service.closing.FmsClosingTemplateService;
 import cn.iocoder.yudao.module.fms.service.voucher.FmsVoucherService;
+import com.google.common.annotations.VisibleForTesting;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import javax.annotation.Resource;
@@ -186,10 +187,10 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
 
         // 3. 迁移上级科目的历史业务数据
         if (parent != null && Boolean.TRUE.equals(parentUsage.getUsed())) {
-            voucherService.updateVoucherEntrySubject(createReqVO.getAccountSetId(), parent.getId(), subject);
-            initialBalanceService.updateInitialBalanceSubject(
+            voucherService.updateVoucherEntryListSubjectBySubjectId(createReqVO.getAccountSetId(), parent.getId(), subject);
+            initialBalanceService.updateInitialBalanceSubjectBySubjectId(
                     createReqVO.getAccountSetId(), parent.getId(), subject.getId());
-            auxiliaryCombinationService.updateAuxiliaryCombinationSubject(
+            auxiliaryCombinationService.updateAuxiliaryCombinationListSubjectBySubjectId(
                     createReqVO.getAccountSetId(), parent.getId(), subject.getId());
         }
         // 父科目成为非末级后，辅助核算配置不再生效，避免残留配置继续占用辅助类别
@@ -259,7 +260,7 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
             });
             FmsAuxiliaryCombinationDO combination = auxiliaryCombinationService.saveAuxiliaryCombination(
                     updateReqVO.getAccountSetId(), subject.getId(), combinationItems);
-            voucherService.migrateVoucherEntryAuxiliaries(updateReqVO.getAccountSetId(), subject.getId(), combination);
+            voucherService.updateVoucherEntryListAuxiliariesBySubjectId(updateReqVO.getAccountSetId(), subject.getId(), combination);
         }
     }
 
@@ -294,7 +295,7 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
     @Transactional(rollbackFor = Exception.class)
     @LogRecord(type = FMS_SUBJECT_TYPE, subType = FMS_SUBJECT_STATUS_SUB_TYPE,
             bizNo = "{{#statusReqVO.accountSetId}}", success = FMS_SUBJECT_STATUS_SUCCESS)
-    public void updateSubjectStatus(FmsSubjectStatusReqVO statusReqVO, Long userId) {
+    public void updateSubjectListStatus(FmsSubjectStatusReqVO statusReqVO, Long userId) {
         // 1.1 校验账套写权限
         accountSetService.validateAccountSetWritePermission(statusReqVO.getAccountSetId(), userId);
         // 1.2 校验科目存在
@@ -351,7 +352,7 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         // 1. 校验科目存在
         validateSubjectExists(accountSetId, id);
 
-        // 2. 获得科目及全部下级科目
+        // 2. 查询科目及全部下级科目
         return new ArrayList<>(getSubjectIdSetWithChildren(accountSetId, Collections.singletonList(id)));
     }
 
@@ -366,7 +367,7 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         Set<Long> subjectIds = new LinkedHashSet<>(ids);
         Collection<Long> parentIds = ids;
         for (int i = 0; i < Short.MAX_VALUE; i++) {
-            List<FmsSubjectDO> children = subjectMapper.selectListByParentIds(accountSetId, parentIds);
+            List<FmsSubjectDO> children = subjectMapper.selectListByAccountSetIdAndParentIds(accountSetId, parentIds);
             if (CollUtil.isEmpty(children)) {
                 break;
             }
@@ -495,6 +496,9 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         return respVO;
     }
 
+    /**
+     * 创建导入的科目：不迁移上级科目的历史数据，上级科目已有业务数据时拒绝
+     */
     private FmsSubjectDO createImportedSubject(FmsSubjectSaveReqVO reqVO, FmsSubjectDO parent,
             FmsFinanceParameterDO financeParameter) {
         // 1.1 校验科目编码唯一
@@ -581,6 +585,9 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         return result.toString();
     }
 
+    /**
+     * 解析导入行的上级科目：为空或为 0 表示一级科目，编码不存在时抛出异常
+     */
     private FmsSubjectDO resolveImportParent(String parentSubjectCode, Map<String, FmsSubjectDO> subjectMap) {
         if (StrUtil.isBlank(parentSubjectCode) || "0".equals(parentSubjectCode)) {
             return null;
@@ -592,6 +599,9 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         return parent;
     }
 
+    /**
+     * 解析导入行的辅助核算类别名称：支持「/」和「、」分隔，名称不存在时抛出异常
+     */
     private List<Long> resolveImportAuxiliaryTypeIds(String auxiliaryNames, Map<String, Long> auxiliaryTypeIdMap) {
         if (StrUtil.isBlank(auxiliaryNames)) {
             return Collections.emptyList();
@@ -607,12 +617,19 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         return auxiliaryTypeIds;
     }
 
+    /**
+     * 构建导入结果里的行标识：行号加科目编码和名称
+     */
     private String buildImportLabel(int rowNumber, String subjectCode, String name) {
         return "第 " + rowNumber + " 行（" + StrUtil.blankToDefault(subjectCode, "未填写编码")
                 + (StrUtil.isBlank(name) ? "" : " " + name) + "）";
     }
 
-    private FmsSubjectDO validateSubjectExists(Long accountSetId, Long id) {
+    /**
+     * 校验科目存在且属于指定账套
+     */
+    @VisibleForTesting
+    FmsSubjectDO validateSubjectExists(Long accountSetId, Long id) {
         FmsSubjectDO subject = subjectMapper.selectById(id);
         if (subject == null || ObjUtil.notEqual(subject.getAccountSetId(), accountSetId)) {
             throw exception(SUBJECT_NOT_EXISTS);
@@ -620,7 +637,11 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         return subject;
     }
 
-    private void validateSubjectNotInUse(Long accountSetId, List<Long> subjectIds) {
+    /**
+     * 校验科目没有被凭证分录、凭证模板、初始余额、辅助核算组合、结账方案和结账模板引用
+     */
+    @VisibleForTesting
+    void validateSubjectNotInUse(Long accountSetId, List<Long> subjectIds) {
         // 1. 校验科目未被凭证分录使用
         Long voucherEntryCount = voucherService.getVoucherEntryCountBySubjectIds(accountSetId, subjectIds);
         if (voucherEntryCount > 0) {
@@ -695,7 +716,8 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
      * @param accountSetId 账套编号
      * @param parent 上级科目
      */
-    private void validateParentSubjectUnused(Long accountSetId, FmsSubjectDO parent) {
+    @VisibleForTesting
+    void validateParentSubjectUnused(Long accountSetId, FmsSubjectDO parent) {
         if (parent != null && Boolean.TRUE.equals(buildSubjectUsage(accountSetId, parent.getId()).getUsed())) {
             throw exception(SUBJECT_PARENT_IN_USE);
         }
@@ -708,7 +730,8 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
      * @param parent 上级科目
      * @return 上级科目使用情况
      */
-    private FmsSubjectUsageRespVO validateParentSubjectDataMigration(
+    @VisibleForTesting
+    FmsSubjectUsageRespVO validateParentSubjectDataMigration(
             FmsSubjectSaveReqVO createReqVO, FmsSubjectDO parent) {
         if (parent == null) {
             return new FmsSubjectUsageRespVO().setUsed(false);
@@ -744,7 +767,8 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
      * @param updateReqVO 更新信息
      * @param usage 科目使用情况
      */
-    private void validateSubjectConfigUpdate(FmsSubjectDO subject, FmsSubjectSaveReqVO updateReqVO,
+    @VisibleForTesting
+    void validateSubjectConfigUpdate(FmsSubjectDO subject, FmsSubjectSaveReqVO updateReqVO,
             FmsSubjectUsageRespVO usage) {
         boolean auxiliaryChanged = !new HashSet<>(CollUtil.emptyIfNull(subject.getAuxiliaryTypeIds()))
                 .equals(new HashSet<>(CollUtil.emptyIfNull(updateReqVO.getAuxiliaryTypeIds())));
@@ -779,7 +803,8 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
      * @param usage 科目使用情况
      * @return 迁移项目 Map，键为辅助核算类别编号
      */
-    private Map<Long, FmsAuxiliaryItemDO> validateSubjectAuxiliaryMigration(FmsSubjectDO subject,
+    @VisibleForTesting
+    Map<Long, FmsAuxiliaryItemDO> validateSubjectAuxiliaryMigration(FmsSubjectDO subject,
             FmsSubjectSaveReqVO updateReqVO, FmsSubjectUsageRespVO usage) {
         // 1. 未触发历史数据迁移时，无需校验迁移项目
         if (usage.getVoucherEntryCount() <= 0 || CollUtil.isNotEmpty(subject.getAuxiliaryTypeIds())
@@ -820,14 +845,22 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
         return itemMap;
     }
 
-    private void validateSubjectCodeUnique(Long id, Long accountSetId, String subjectCode) {
+    /**
+     * 校验同一账套下科目编码唯一，id 为空表示新增
+     */
+    @VisibleForTesting
+    void validateSubjectCodeUnique(Long id, Long accountSetId, String subjectCode) {
         FmsSubjectDO subject = subjectMapper.selectByAccountSetIdAndCode(accountSetId, subjectCode);
         if (subject != null && ObjUtil.notEqual(subject.getId(), id)) {
             throw exception(SUBJECT_CODE_DUPLICATE);
         }
     }
 
-    private FmsSubjectDO validateParentSubject(Long accountSetId, Long parentId, Integer type, Integer category) {
+    /**
+     * 校验上级科目属于当前账套，且科目类型、类别与本科目一致；上级编号是根节点时返回 null
+     */
+    @VisibleForTesting
+    FmsSubjectDO validateParentSubject(Long accountSetId, Long parentId, Integer type, Integer category) {
         if (FmsSubjectDO.PARENT_ID_ROOT.equals(parentId)) {
             return null;
         }
@@ -848,7 +881,8 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
      * @param parent 上级科目
      * @param financeParameter 财务参数
      */
-    private void validateSubjectCodeRule(String subjectCode, int level, FmsSubjectDO parent,
+    @VisibleForTesting
+    void validateSubjectCodeRule(String subjectCode, int level, FmsSubjectDO parent,
             FmsFinanceParameterDO financeParameter) {
         String[] levels = financeParameter.getSubjectCodeRule().split("-");
         if (level > levels.length || !subjectCode.matches("\\d+")) {
@@ -870,7 +904,8 @@ public class FmsSubjectServiceImpl implements FmsSubjectService {
      * @param accountSetId 账套编号
      * @param currencyIds 币别编号数组
      */
-    private void validateCurrencyList(Long accountSetId, List<Long> currencyIds) {
+    @VisibleForTesting
+    void validateCurrencyList(Long accountSetId, List<Long> currencyIds) {
         List<FmsCurrencyDO> currencies = currencyService.validateCurrencyList(accountSetId, currencyIds);
         if (CollUtil.findOne(currencies, currency -> Boolean.TRUE.equals(currency.getStandard())) != null) {
             throw exception(SUBJECT_CURRENCY_INVALID);

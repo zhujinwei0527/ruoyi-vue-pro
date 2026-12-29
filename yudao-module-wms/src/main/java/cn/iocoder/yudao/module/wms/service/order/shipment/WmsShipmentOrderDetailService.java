@@ -14,7 +14,7 @@ import java.util.List;
 public interface WmsShipmentOrderDetailService {
 
     /**
-     * 创建出库单明细列表
+     * 新增出库单明细列表
      *
      * @param orderId 出库单编号
      * @param reqVO 出库单保存信息
@@ -30,27 +30,27 @@ public interface WmsShipmentOrderDetailService {
     void updateShipmentOrderDetailList(Long orderId, WmsShipmentOrderSaveReqVO reqVO);
 
     /**
-     * 按出库单编号删除明细列表
+     * 按出库单编号删除明细
      *
      * @param orderId 出库单编号
      */
-    void deleteShipmentOrderDetailListByOrderId(Long orderId);
+    void deleteShipmentOrderDetailByOrderId(Long orderId);
 
     /**
-     * 按出库单编号获得明细列表
+     * 按出库单编号查询明细列表
      *
      * @param orderId 出库单编号
      * @return 明细列表
      */
-    List<WmsShipmentOrderDetailDO> getShipmentOrderDetailList(Long orderId);
+    List<WmsShipmentOrderDetailDO> getShipmentOrderDetailListByOrderId(Long orderId);
 
     /**
-     * 按出库单编号集合获得明细列表
+     * 按出库单编号集合查询明细列表
      *
      * @param orderIds 出库单编号集合
      * @return 明细列表
      */
-    List<WmsShipmentOrderDetailDO> getShipmentOrderDetailList(Collection<Long> orderIds);
+    List<WmsShipmentOrderDetailDO> getShipmentOrderDetailListByOrderIds(Collection<Long> orderIds);
 
     /**
      * 校验出库单明细列表存在
@@ -61,7 +61,7 @@ public interface WmsShipmentOrderDetailService {
     List<WmsShipmentOrderDetailDO> validateShipmentOrderDetailListExists(Long orderId);
 
     /**
-     * 获得指定 SKU 的出库单明细数量
+     * 查询指定 SKU 的出库单明细数量
      *
      * @param skuId SKU 编号
      * @return 出库单明细数量

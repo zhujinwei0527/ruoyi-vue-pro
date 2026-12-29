@@ -1,5 +1,7 @@
 package cn.iocoder.yudao.module.mes.service.wm.productsales;
 
+import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.framework.common.util.collection.CollectionUtils;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
@@ -17,6 +19,7 @@ import cn.iocoder.yudao.module.mes.enums.wm.MesWmQualityStatusEnum;
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
 import cn.iocoder.yudao.module.mes.service.wm.batch.MesWmBatchService;
 import cn.iocoder.yudao.module.mes.service.wm.salesnotice.MesWmSalesNoticeLineService;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -51,10 +54,9 @@ public class MesWmProductSalesLineServiceImpl implements MesWmProductSalesLineSe
     @Resource
     private MesWmBatchService batchService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmProductSalesService productSalesService;
     @Resource
-    @Lazy
     private MesWmSalesNoticeLineService salesNoticeLineService;
 
     @Override
@@ -111,13 +113,13 @@ public class MesWmProductSalesLineServiceImpl implements MesWmProductSalesLineSe
     }
 
     @Override
-    public cn.iocoder.yudao.framework.common.pojo.PageResult<MesWmProductSalesLineDO> getProductSalesLinePage(
+    public PageResult<MesWmProductSalesLineDO> getProductSalesLinePage(
             MesWmProductSalesLinePageReqVO pageReqVO) {
         // 如果传了 clientId，先查出该客户的所有出库单 ID，设置到 salesIds
         if (pageReqVO.getSalesId() == null && pageReqVO.getClientId() != null) {
             List<MesWmProductSalesDO> salesList = productSalesService.getProductSalesListByClientId(pageReqVO.getClientId());
             if (CollUtil.isEmpty(salesList)) {
-                return cn.iocoder.yudao.framework.common.pojo.PageResult.empty();
+                return PageResult.empty();
             }
             pageReqVO.setSalesIds(convertList(salesList, MesWmProductSalesDO::getId));
         }
@@ -149,7 +151,8 @@ public class MesWmProductSalesLineServiceImpl implements MesWmProductSalesLineSe
     /**
      * 校验保存时的关联数据
      */
-    private void validateLineSaveData(MesWmProductSalesLineSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateLineSaveData(MesWmProductSalesLineSaveReqVO reqVO) {
         // 校验主单存在且为草稿状态
         MesWmProductSalesDO sales = productSalesService.validateProductSalesExistsAndDraft(reqVO.getSalesId());
         // 校验物料存在
@@ -166,7 +169,8 @@ public class MesWmProductSalesLineServiceImpl implements MesWmProductSalesLineSe
      * @param sales 出库单
      * @param reqVO 出库行请求
      */
-    private void validateSalesNoticeLine(MesWmProductSalesDO sales, MesWmProductSalesLineSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateSalesNoticeLine(MesWmProductSalesDO sales, MesWmProductSalesLineSaveReqVO reqVO) {
         Long noticeLineId = reqVO.getNoticeLineId();
         // 情况一：如果出库单关联了发货通知单，则必须关联发货通知单行
         if (sales.getNoticeId() != null) {
@@ -237,7 +241,7 @@ public class MesWmProductSalesLineServiceImpl implements MesWmProductSalesLineSe
     }
 
     @Override
-    public void updateProductSalesLineQualityStatus(List<Long> ids, Integer qualityStatus) {
+    public void updateProductSalesLineListQualityStatus(List<Long> ids, Integer qualityStatus) {
         if (CollUtil.isEmpty(ids)) {
             return;
         }

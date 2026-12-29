@@ -16,7 +16,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -37,7 +44,7 @@ public class MesDvCheckPlanController {
     private MesDvCheckPlanService checkPlanService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建点检保养方案")
+    @Operation(summary = "新增点检保养方案")
     @PreAuthorize("@ss.hasPermission('mes:dv-check-plan:create')")
     public CommonResult<Long> createCheckPlan(@Valid @RequestBody MesDvCheckPlanSaveReqVO createReqVO) {
         return success(checkPlanService.createCheckPlan(createReqVO));
@@ -79,7 +86,7 @@ public class MesDvCheckPlanController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得点检保养方案")
+    @Operation(summary = "查询点检保养方案")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('mes:dv-check-plan:query')")
     public CommonResult<MesDvCheckPlanRespVO> getCheckPlan(@RequestParam("id") Long id) {
@@ -88,7 +95,7 @@ public class MesDvCheckPlanController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得点检保养方案分页")
+    @Operation(summary = "查询点检保养方案分页")
     @PreAuthorize("@ss.hasPermission('mes:dv-check-plan:query')")
     public CommonResult<PageResult<MesDvCheckPlanRespVO>> getCheckPlanPage(@Valid MesDvCheckPlanPageReqVO pageReqVO) {
         PageResult<MesDvCheckPlanDO> pageResult = checkPlanService.getCheckPlanPage(pageReqVO);

@@ -16,9 +16,13 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.AbstractJsonTypeHandler;
 import com.fasterxml.jackson.core.type.TypeReference;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 /**
  * 文件配置表
@@ -28,8 +32,6 @@ import java.lang.reflect.Field;
 @TableName(value = "infra_file_config", autoResultMap = true)
 @KeySequence("infra_file_config_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -62,7 +64,7 @@ public class FileConfigDO extends BaseDO {
     private Boolean master;
 
     /**
-     * 支付渠道配置
+     * 存储配置
      */
     @TableField(typeHandler = FileClientConfigTypeHandler.class)
     private FileClientConfig config;
@@ -86,8 +88,15 @@ public class FileConfigDO extends BaseDO {
             }
 
             // 兼容老版本的包路径
-            String className = JsonUtils.parseObject(json, "@class", String.class);
-            className = StrUtil.subAfter(className, ".", true);
+            Map<String, Object> values = JsonUtils.parseObjectQuietly(json, new TypeReference<Map<String, Object>>() {});
+            Object type = values != null ? values.get("@class") : null;
+            if (!(type instanceof String)) {
+                throw new IllegalArgumentException("缺少 FileClientConfig 类型");
+            }
+            String className = StrUtil.subAfter((String) type, ".", true);
+            if (StrUtil.isEmpty(className)) {
+                throw new IllegalArgumentException("缺少 FileClientConfig 类型");
+            }
             switch (className) {
                 case "DBFileClientConfig":
                     return JsonUtils.parseObject2(json, DBFileClientConfig.class);
@@ -100,7 +109,7 @@ public class FileConfigDO extends BaseDO {
                 case "S3FileClientConfig":
                     return JsonUtils.parseObject2(json, S3FileClientConfig.class);
                 default:
-                    throw new IllegalArgumentException("未知的 FileClientConfig 类型：" + json);
+                    throw new IllegalArgumentException("未知的 FileClientConfig 类型");
             }
         }
 

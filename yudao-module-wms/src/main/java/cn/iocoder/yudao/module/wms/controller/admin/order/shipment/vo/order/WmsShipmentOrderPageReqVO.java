@@ -5,9 +5,8 @@ import cn.iocoder.yudao.framework.common.validation.InEnum;
 import cn.iocoder.yudao.module.wms.enums.order.WmsOrderStatusEnum;
 import cn.iocoder.yudao.module.wms.enums.order.WmsShipmentOrderTypeEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
+import javax.validation.constraints.Size;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.math.BigDecimal;
@@ -17,14 +16,12 @@ import static cn.iocoder.yudao.framework.common.util.date.DateUtils.FORMAT_YEAR_
 
 @Schema(description = "管理后台 - WMS 出库单分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class WmsShipmentOrderPageReqVO extends PageParam {
 
     @Schema(description = "出库单号", example = "CK202605110001")
     private String no;
 
-    @Schema(description = "单据状态", example = "0")
+    @Schema(description = "单据状态，参见 WmsOrderStatusEnum 枚举", example = "0")
     @InEnum(WmsOrderStatusEnum.class)
     private Integer status;
 
@@ -36,6 +33,7 @@ public class WmsShipmentOrderPageReqVO extends PageParam {
 
     @Schema(description = "单据日期")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "单据日期范围格式不正确")
     private LocalDateTime[] orderTime;
 
     @Schema(description = "最小数量", example = "1.00")
@@ -50,7 +48,7 @@ public class WmsShipmentOrderPageReqVO extends PageParam {
     @Schema(description = "最大总金额", example = "1000.00")
     private BigDecimal totalPriceMax;
 
-    @Schema(description = "出库类型", example = "201")
+    @Schema(description = "出库类型，参见 WmsShipmentOrderTypeEnum 枚举", example = "201")
     @InEnum(WmsShipmentOrderTypeEnum.class)
     private Integer type;
 
@@ -65,10 +63,12 @@ public class WmsShipmentOrderPageReqVO extends PageParam {
 
     @Schema(description = "创建时间")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "创建时间范围格式不正确")
     private LocalDateTime[] createTime;
 
     @Schema(description = "更新时间")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "更新时间范围格式不正确")
     private LocalDateTime[] updateTime;
 
 }

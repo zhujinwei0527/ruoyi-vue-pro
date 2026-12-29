@@ -2,7 +2,7 @@ package cn.iocoder.yudao.module.wms.service.md.item;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.wms.controller.admin.md.item.vo.sku.WmsItemSkuPageReqVO;
@@ -15,6 +15,7 @@ import cn.iocoder.yudao.module.wms.service.order.check.WmsCheckOrderDetailServic
 import cn.iocoder.yudao.module.wms.service.order.movement.WmsMovementOrderDetailService;
 import cn.iocoder.yudao.module.wms.service.order.receipt.WmsReceiptOrderDetailService;
 import cn.iocoder.yudao.module.wms.service.order.shipment.WmsShipmentOrderDetailService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
 
     @Resource
     private WmsItemSkuMapper itemSkuMapper;
+
     @Resource
     @Lazy // 延迟加载，避免循环依赖
     private WmsInventoryService inventoryService;
@@ -75,7 +77,7 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
         List<WmsItemSkuDO> oldList = itemSkuMapper.selectListByItemId(itemId);
         List<WmsItemSkuDO> newList = BeanUtils.toBean(skus, WmsItemSkuDO.class);
         List<List<WmsItemSkuDO>> diffList = diffList(oldList, newList, // id 不同，就认为是不同的记录
-                (oldVal, newVal) -> ObjectUtil.equal(oldVal.getId(), newVal.getId()));
+                (oldVal, newVal) -> ObjUtil.equals(oldVal.getId(), newVal.getId()));
 
         // 第二步，批量添加、修改、删除
         if (CollUtil.isNotEmpty(diffList.get(2))) {
@@ -87,10 +89,7 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
         }
         if (CollUtil.isNotEmpty(diffList.get(0))) {
             // 新增场景下忽略前端误传的 SKU id：统一置 null，由数据库自增分配
-            diffList.get(0).forEach(sku -> {
-                sku.setItemId(itemId);
-                sku.setId(null);
-            });
+            diffList.get(0).forEach(sku -> sku.setItemId(itemId).setId(null));
             itemSkuMapper.insertBatch(diffList.get(0));
         }
         if (CollUtil.isNotEmpty(diffList.get(1))) {
@@ -101,7 +100,7 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteItemSkuListByItemId(Long itemId) {
+    public void deleteItemSkuByItemId(Long itemId) {
         // 校验 SKU 是否被使用
         List<WmsItemSkuDO> skus = itemSkuMapper.selectListByItemId(itemId);
         validateItemSkuUnused(skus);
@@ -119,12 +118,12 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
     }
 
     @Override
-    public List<WmsItemSkuDO> getItemSkuList(Long itemId) {
+    public List<WmsItemSkuDO> getItemSkuListByItemId(Long itemId) {
         return itemSkuMapper.selectListByItemId(itemId);
     }
 
     @Override
-    public List<WmsItemSkuDO> getItemSkuList(Collection<Long> itemIds) {
+    public List<WmsItemSkuDO> getItemSkuListByItemIds(Collection<Long> itemIds) {
         return itemSkuMapper.selectListByItemIds(itemIds);
     }
 
@@ -146,7 +145,13 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
         return itemSkuMapper.selectPage(pageReqVO);
     }
 
-    private void validateItemSkuList(List<WmsItemSkuSaveReqVO> skus) {
+    /**
+     * 校验 SKU 列表：至少有一个 SKU，并且规格名称不重复
+     *
+     * @param skus SKU 列表
+     */
+    @VisibleForTesting
+    void validateItemSkuList(List<WmsItemSkuSaveReqVO> skus) {
         // 校验至少存在一个商品 SKU
         if (CollUtil.isEmpty(skus)) {
             throw exception(ITEM_SKU_REQUIRED);
@@ -160,7 +165,13 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
         }
     }
 
-    private void validateItemSkuUnused(List<WmsItemSkuDO> skus) {
+    /**
+     * 校验 SKU 没有被单据明细、库存使用
+     *
+     * @param skus SKU 列表
+     */
+    @VisibleForTesting
+    void validateItemSkuUnused(List<WmsItemSkuDO> skus) {
         if (CollUtil.isEmpty(skus)) {
             return;
         }
@@ -172,7 +183,13 @@ public class WmsItemSkuServiceImpl implements WmsItemSkuService {
         }
     }
 
-    private void validateItemSkuOrderUnused(WmsItemSkuDO sku) {
+    /**
+     * 校验 SKU 没有被入库单、出库单、移库单、盘库单的明细使用
+     *
+     * @param sku SKU
+     */
+    @VisibleForTesting
+    void validateItemSkuOrderUnused(WmsItemSkuDO sku) {
         if (receiptOrderDetailService.getReceiptOrderDetailCountBySkuId(sku.getId()) > 0) {
             throw exception(ITEM_SKU_HAS_ORDER, sku.getName(), WmsOrderTypeEnum.RECEIPT.getName());
         }

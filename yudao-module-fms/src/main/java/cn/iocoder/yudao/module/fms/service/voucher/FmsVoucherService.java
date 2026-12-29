@@ -32,9 +32,9 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
 public interface FmsVoucherService {
 
     /**
-     * 创建凭证
+     * 新增凭证
      *
-     * @param createReqVO 创建信息
+     * @param createReqVO 新增信息
      * @param userId 用户编号
      * @return 凭证编号
      */
@@ -57,7 +57,7 @@ public interface FmsVoucherService {
     void updateVoucherAttachments(FmsVoucherAttachmentUpdateReqVO updateReqVO, Long userId);
 
     /**
-     * 删除凭证
+     * 批量删除凭证
      *
      * @param accountSetId 账套编号
      * @param ids 凭证编号数组
@@ -73,7 +73,7 @@ public interface FmsVoucherService {
      * @param status 审核状态
      * @param userId 用户编号
      */
-    void updateVoucherReviewStatus(Long accountSetId, List<Long> ids, Integer status, Long userId);
+    void updateVoucherListReviewStatus(Long accountSetId, List<Long> ids, Integer status, Long userId);
 
     /**
      * 整理凭证号
@@ -92,7 +92,7 @@ public interface FmsVoucherService {
     void moveVoucher(FmsVoucherMoveReqVO moveReqVO, Long userId);
 
     /**
-     * 获得凭证
+     * 查询凭证
      *
      * @param accountSetId 账套编号
      * @param id 凭证编号
@@ -102,7 +102,7 @@ public interface FmsVoucherService {
     FmsVoucherDO getVoucher(Long accountSetId, Long id, Long userId);
 
     /**
-     * 获得凭证分页
+     * 查询凭证分页
      *
      * @param pageReqVO 分页查询条件
      * @param userId 用户编号
@@ -111,7 +111,7 @@ public interface FmsVoucherService {
     PageResult<FmsVoucherDO> getVoucherPage(FmsVoucherPageReqVO pageReqVO, Long userId);
 
     /**
-     * 获得指定期间的凭证列表
+     * 查询指定期间的凭证列表
      *
      * @param accountSetId 账套编号
      * @param beginTime 开始时间
@@ -121,7 +121,7 @@ public interface FmsVoucherService {
     List<FmsVoucherDO> getVoucherListByPeriod(Long accountSetId, LocalDateTime beginTime, LocalDateTime endTime);
 
     /**
-     * 获得凭证分录列表
+     * 查询凭证分录列表
      *
      * @param voucherIds 凭证编号数组
      * @return 凭证分录列表
@@ -129,7 +129,7 @@ public interface FmsVoucherService {
     List<FmsVoucherEntryDO> getVoucherEntryList(Collection<Long> voucherIds);
 
     /**
-     * 获得指定凭证的科目发生额
+     * 查询指定凭证的科目发生额列表
      *
      * @param voucherIds 凭证编号数组
      * @return 科目发生额列表
@@ -137,7 +137,7 @@ public interface FmsVoucherService {
     List<FmsVoucherSubjectAmountVO> getVoucherSubjectAmountList(Collection<Long> voucherIds);
 
     /**
-     * 获得凭证分录 Map
+     * 查询凭证分录 Map
      *
      * @param voucherIds 凭证编号数组
      * @return 凭证分录 Map
@@ -147,7 +147,7 @@ public interface FmsVoucherService {
     }
 
     /**
-     * 获得使用指定科目的凭证分录数量
+     * 查询使用指定科目的凭证分录数量
      *
      * @param accountSetId 账套编号
      * @param subjectIds 科目编号数组
@@ -156,7 +156,7 @@ public interface FmsVoucherService {
     Long getVoucherEntryCountBySubjectIds(Long accountSetId, Collection<Long> subjectIds);
 
     /**
-     * 获得指定科目包含数量数据的凭证分录数量
+     * 查询指定科目包含数量数据的凭证分录数量
      *
      * @param accountSetId 账套编号
      * @param subjectIds 科目编号数组
@@ -171,20 +171,22 @@ public interface FmsVoucherService {
      * @param subjectId 科目编号
      * @param targetSubject 目标科目
      */
-    void updateVoucherEntrySubject(Long accountSetId, Long subjectId, FmsSubjectDO targetSubject);
+    void updateVoucherEntryListSubjectBySubjectId(Long accountSetId, Long subjectId, FmsSubjectDO targetSubject);
 
     /**
-     * 迁移科目凭证分录的辅助核算
+     * 把科目的全部凭证分录归到指定的辅助核算组合
+     *
+     * 已有凭证分录的科目首次启用辅助核算时，用它迁移历史分录
      *
      * @param accountSetId 账套编号
      * @param subjectId 科目编号
      * @param combination 辅助核算组合
      */
-    void migrateVoucherEntryAuxiliaries(Long accountSetId, Long subjectId,
-                                        FmsAuxiliaryCombinationDO combination);
+    void updateVoucherEntryListAuxiliariesBySubjectId(Long accountSetId, Long subjectId,
+                                                      FmsAuxiliaryCombinationDO combination);
 
     /**
-     * 获得使用指定辅助核算项目的凭证分录数量
+     * 查询使用指定辅助核算项目的凭证分录数量
      *
      * @param accountSetId 账套编号
      * @param auxiliaryItemIds 辅助核算项目编号数组
@@ -193,7 +195,7 @@ public interface FmsVoucherService {
     Long getVoucherEntryCountByAuxiliaryItemIds(Long accountSetId, Collection<Long> auxiliaryItemIds);
 
     /**
-     * 获得使用指定辅助核算类别的凭证分录数量
+     * 查询使用指定辅助核算类别的凭证分录数量
      *
      * @param accountSetId 账套编号
      * @param auxiliaryTypeId 辅助核算类别编号
@@ -202,7 +204,7 @@ public interface FmsVoucherService {
     Long getVoucherEntryCountByAuxiliaryTypeId(Long accountSetId, Long auxiliaryTypeId);
 
     /**
-     * 获得使用指定凭证字的凭证数量
+     * 查询使用指定凭证字的凭证数量
      *
      * @param accountSetId 账套编号
      * @param voucherWordId 凭证字编号
@@ -211,7 +213,7 @@ public interface FmsVoucherService {
     Long getVoucherCountByVoucherWordId(Long accountSetId, Long voucherWordId);
 
     /**
-     * 获得下一个凭证号
+     * 查询下一个凭证号
      *
      * @param accountSetId 账套编号
      * @param voucherWordId 凭证字编号
@@ -222,7 +224,7 @@ public interface FmsVoucherService {
     Integer getNextVoucherNumber(Long accountSetId, Long voucherWordId, LocalDateTime voucherTime, Long userId);
 
     /**
-     * 获得凭证导入模板数据
+     * 查询凭证导入模板数据
      *
      * @param accountSetId 账套编号
      * @param userId 用户编号
@@ -238,10 +240,10 @@ public interface FmsVoucherService {
      * @param userId 用户编号
      * @return 导入结果
      */
-    FmsVoucherImportRespVO importVoucher(Long accountSetId, List<FmsVoucherImportExcelVO> rows, Long userId);
+    FmsVoucherImportRespVO importVoucherList(Long accountSetId, List<FmsVoucherImportExcelVO> rows, Long userId);
 
     /**
-     * 获得凭证汇总
+     * 查询凭证汇总列表
      *
      * @param queryReqVO 查询条件
      * @param userId 用户编号

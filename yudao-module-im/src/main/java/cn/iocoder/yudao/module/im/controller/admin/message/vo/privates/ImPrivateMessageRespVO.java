@@ -5,9 +5,6 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/**
- * 私聊消息 Response VO
- */
 @Schema(description = "管理后台 - 私聊消息 Response VO")
 @Data
 public class ImPrivateMessageRespVO {
@@ -24,17 +21,17 @@ public class ImPrivateMessageRespVO {
     @Schema(description = "接收人编号", example = "2")
     private Long receiverId;
 
-    @Schema(description = "消息类型", example = "0")
+    @Schema(description = "消息类型，参见 ImContentTypeEnum 枚举", example = "101")
     private Integer type;
 
     @Schema(description = "消息内容", example = "{\"content\":\"你好\"}")
     private String content;
 
-    @Schema(description = "消息状态", example = "0")
-    private Integer status; // 参见 ImMessageStatusEnum 枚举类
+    @Schema(description = "消息状态，参见 ImMessageStatusEnum 枚举", example = "0")
+    private Integer status;
 
-    @Schema(description = "回执状态", example = "0")
-    private Integer receiptStatus; // 参见 ImMessageReceiptStatusEnum 枚举类
+    @Schema(description = "回执状态，参见 ImMessageReceiptStatusEnum 枚举", example = "0")
+    private Integer receiptStatus;
 
     @Schema(description = "发送时间")
     private LocalDateTime sendTime;

@@ -1,6 +1,14 @@
 package cn.iocoder.yudao.module.system.service.auth;
 
-import cn.iocoder.yudao.module.system.controller.admin.auth.vo.*;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthLoginReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthLoginRespVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthQrcodePollReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthQrcodePollRespVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthRegisterReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthResetPasswordReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthSmsLoginReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthSmsSendReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.auth.vo.AuthSocialLoginReqVO;
 import cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO;
 
 import javax.validation.Valid;
@@ -32,6 +40,14 @@ public interface AdminAuthService {
     AuthLoginRespVO login(@Valid AuthLoginReqVO reqVO);
 
     /**
+     * 轮询二维码，确认后登录并签发电脑端令牌
+     *
+     * @param reqVO 二维码编号及领取凭证
+     * @return 二维码状态及登录结果
+     */
+    AuthQrcodePollRespVO qrcodeLogin(@Valid AuthQrcodePollReqVO reqVO);
+
+    /**
      * 基于 token 退出登录
      *
      * @param token token
@@ -40,7 +56,7 @@ public interface AdminAuthService {
     void logout(String token, Integer logType);
 
     /**
-     * 短信验证码发送
+     * 发送短信验证码
      *
      * @param reqVO 发送请求
      */
@@ -71,7 +87,7 @@ public interface AdminAuthService {
     AuthLoginRespVO refreshToken(String refreshToken);
 
     /**
-     * 用户注册
+     * 注册用户
      *
      * @param createReqVO 注册用户
      * @return 注册结果

@@ -1,15 +1,13 @@
 package cn.iocoder.yudao.module.mes.controller.admin.tm.tool.vo;
 
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
+import cn.iocoder.yudao.framework.common.validation.InEnum;
+import cn.iocoder.yudao.module.mes.enums.tm.MesTmToolStatusEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 
 @Schema(description = "管理后台 - MES 工具台账分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class MesTmToolPageReqVO extends PageParam {
 
     @Schema(description = "工具编码", example = "T-001")
@@ -27,7 +25,8 @@ public class MesTmToolPageReqVO extends PageParam {
     @Schema(description = "型号规格", example = "M5-100")
     private String specification;
 
-    @Schema(description = "状态", example = "1")
+    @Schema(description = "状态，参见 MesTmToolStatusEnum 枚举", example = "1")
+    @InEnum(MesTmToolStatusEnum.class)
     private Integer status;
 
 }

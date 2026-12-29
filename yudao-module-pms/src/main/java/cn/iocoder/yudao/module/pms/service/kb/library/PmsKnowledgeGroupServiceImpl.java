@@ -12,6 +12,7 @@ import cn.iocoder.yudao.module.pms.dal.mysql.kb.library.PmsKnowledgeGroupMapper;
 import cn.iocoder.yudao.module.pms.dal.mysql.kb.library.PmsKnowledgeGroupRelationMapper;
 import cn.iocoder.yudao.module.pms.enums.kb.library.PmsKnowledgeGroupTypeEnum;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -26,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static cn.hutool.core.util.ObjectUtil.notEqual;
+import static cn.hutool.core.util.ObjUtil.notEqual;
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertList;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
@@ -56,7 +57,7 @@ public class PmsKnowledgeGroupServiceImpl implements PmsKnowledgeGroupService {
     public Long createGroup(PmsKnowledgeGroupSaveReqVO saveReqVO, Long userId) {
         // 1. 校验分组名称唯一
         String name = StrUtil.trim(saveReqVO.getName());
-        validateKnowledgeGroupNameDuplicate(userId, name, null);
+        validateKnowledgeGroupNameUnique(userId, name, null);
 
         // 2. 创建自定义分组，并追加到现有分组末尾
         PmsKnowledgeGroupDO lastGroup = groupMapper.selectLastByUserId(userId);
@@ -79,7 +80,7 @@ public class PmsKnowledgeGroupServiceImpl implements PmsKnowledgeGroupService {
             throw exception(KNOWLEDGE_GROUP_DEFAULT_CANNOT_MODIFY);
         }
         // 1.3 校验分组名称唯一
-        validateKnowledgeGroupNameDuplicate(userId, StrUtil.trim(saveReqVO.getName()), saveReqVO.getId());
+        validateKnowledgeGroupNameUnique(userId, StrUtil.trim(saveReqVO.getName()), saveReqVO.getId());
 
         // 2. 更新分组名称
         groupMapper.updateById(BeanUtils.toBean(saveReqVO, PmsKnowledgeGroupDO.class)
@@ -88,7 +89,7 @@ public class PmsKnowledgeGroupServiceImpl implements PmsKnowledgeGroupService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateGroupSort(PmsKnowledgeGroupSortReqVO sortReqVO, Long userId) {
+    public void updateGroupListSort(PmsKnowledgeGroupSortReqVO sortReqVO, Long userId) {
         // 1. 校验排序列表中的分组都属于当前用户
         List<Long> groupIds = convertList(sortReqVO.getItems(), PmsKnowledgeGroupSortReqVO.Item::getId);
         if (groupMapper.selectListByIdsAndUserId(groupIds, userId).size() != groupIds.size()) {
@@ -111,7 +112,7 @@ public class PmsKnowledgeGroupServiceImpl implements PmsKnowledgeGroupService {
         }
 
         // 2. 删除分组及其知识库关系
-        groupRelationMapper.deleteByUserIdAndGroupId(userId, id);
+        groupRelationMapper.deleteListByUserIdAndGroupId(userId, id);
         groupMapper.deleteById(id);
     }
 
@@ -255,11 +256,19 @@ public class PmsKnowledgeGroupServiceImpl implements PmsKnowledgeGroupService {
     }
 
     @Override
-    public void deleteKnowledgeGroupRelationsByLibraryId(Long libraryId) {
-        groupRelationMapper.deleteByLibraryId(libraryId);
+    public void deleteKnowledgeGroupRelationListByLibraryId(Long libraryId) {
+        groupRelationMapper.deleteListByLibraryId(libraryId);
     }
 
-    private PmsKnowledgeGroupDO validateKnowledgeGroupExists(Long id, Long userId) {
+    /**
+     * 校验分组存在且属于当前用户
+     *
+     * @param id 分组编号
+     * @param userId 后台用户编号
+     * @return 分组
+     */
+    @VisibleForTesting
+    PmsKnowledgeGroupDO validateKnowledgeGroupExists(Long id, Long userId) {
         PmsKnowledgeGroupDO group = groupMapper.selectByIdAndUserId(id, userId);
         if (group == null) {
             throw exception(KNOWLEDGE_GROUP_NOT_EXISTS);
@@ -267,7 +276,15 @@ public class PmsKnowledgeGroupServiceImpl implements PmsKnowledgeGroupService {
         return group;
     }
 
-    private void validateKnowledgeGroupNameDuplicate(Long userId, String name, Long excludeId) {
+    /**
+     * 校验当前用户的分组名称唯一
+     *
+     * @param userId 后台用户编号
+     * @param name 分组名称
+     * @param excludeId 需要排除的分组编号，新增时为空
+     */
+    @VisibleForTesting
+    void validateKnowledgeGroupNameUnique(Long userId, String name, Long excludeId) {
         PmsKnowledgeGroupDO group = groupMapper.selectByUserIdAndName(userId, name, excludeId);
         if (group != null) {
             throw exception(KNOWLEDGE_GROUP_NAME_DUPLICATE);

@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.md.autocode.MesMdAutoCodePartD
 import cn.iocoder.yudao.module.mes.dal.dataobject.md.autocode.MesMdAutoCodeRuleDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.md.autocode.MesMdAutoCodePartMapper;
 import cn.iocoder.yudao.module.mes.enums.md.autocode.MesMdAutoCodePartTypeEnum;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -36,6 +37,7 @@ public class MesMdAutoCodePartServiceImpl implements MesMdAutoCodePartService {
 
     @Resource
     private MesMdAutoCodePartMapper partMapper;
+
     @Resource
     private MesMdAutoCodeRuleService ruleService;
 
@@ -91,13 +93,21 @@ public class MesMdAutoCodePartServiceImpl implements MesMdAutoCodePartService {
 
     // ==================== 校验方法 ====================
 
-    private void validatePartExists(Long id) {
+    /**
+     * 校验编码规则组成存在
+     */
+    @VisibleForTesting
+    void validatePartExists(Long id) {
         if (partMapper.selectById(id) == null) {
             throw exception(AUTO_CODE_PART_NOT_EXISTS);
         }
     }
 
-    private void validateSerialNumberPartUnique(Long id, Long ruleId, Integer type) {
+    /**
+     * 校验同一编码规则下只有一个流水号分段；本次不是流水号类型时不校验
+     */
+    @VisibleForTesting
+    void validateSerialNumberPartUnique(Long id, Long ruleId, Integer type) {
         // 只有流水号类型才需要校验
         if (ObjUtil.notEqual(MesMdAutoCodePartTypeEnum.SERIAL_NUMBER.getType(), type)) {
             return;
@@ -120,10 +130,11 @@ public class MesMdAutoCodePartServiceImpl implements MesMdAutoCodePartService {
      * 两条规则前缀相同（含均无固定字符分段）时，生成的编码无法区分归属业务，保存时拒绝，
      * 从源头避免不同规则生成相同编码；生成编码时的全局查重仍保留，兜底存量配置的冲突。
      */
-    private void validateFixedCharUnique(Long id, MesMdAutoCodePartSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateFixedCharUnique(Long id, MesMdAutoCodePartSaveReqVO reqVO) {
         // 1.1 所有固定字符分段，按规则分组
         Map<Long, List<MesMdAutoCodePartDO>> fixedPartsByRuleId = convertMultiMap(
-                partMapper.selectByType(MesMdAutoCodePartTypeEnum.FIXED_CHAR.getType()), MesMdAutoCodePartDO::getRuleId);
+                partMapper.selectListByType(MesMdAutoCodePartTypeEnum.FIXED_CHAR.getType()), MesMdAutoCodePartDO::getRuleId);
         // 1.2 本次保存后，本规则的前缀指纹（排除正在修改的分段，加入本次保存的分段）
         List<MesMdAutoCodePartDO> myFixedParts = new ArrayList<>(
                 fixedPartsByRuleId.getOrDefault(reqVO.getRuleId(), Collections.emptyList()));

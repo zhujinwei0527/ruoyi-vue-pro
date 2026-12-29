@@ -67,7 +67,7 @@ public class NotifyTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         notifyTemplateService.updateNotifyTemplate(reqVO);
-        // 校验是否更新正确
+        // 断言
         NotifyTemplateDO notifyTemplate = notifyTemplateMapper.selectById(reqVO.getId()); // 获取最新的
         assertPojoEquals(reqVO, notifyTemplate);
     }
@@ -77,7 +77,7 @@ public class NotifyTemplateServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         NotifyTemplateSaveReqVO reqVO = randomPojo(NotifyTemplateSaveReqVO.class);
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> notifyTemplateService.updateNotifyTemplate(reqVO), NOTIFY_TEMPLATE_NOT_EXISTS);
     }
 
@@ -91,7 +91,7 @@ public class NotifyTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         notifyTemplateService.deleteNotifyTemplate(id);
-        // 校验数据不存在了
+        // 断言：数据不存在了
         assertNull(notifyTemplateMapper.selectById(id));
     }
 
@@ -100,12 +100,18 @@ public class NotifyTemplateServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long id = randomLongId();
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> notifyTemplateService.deleteNotifyTemplate(id), NOTIFY_TEMPLATE_NOT_EXISTS);
     }
 
     @Test
     public void testGetNotifyTemplatePage() {
+        // 准备参数
+        NotifyTemplatePageReqVO reqVO = new NotifyTemplatePageReqVO();
+        reqVO.setName("芋");
+        reqVO.setCode("est_01");
+        reqVO.setStatus(CommonStatusEnum.ENABLE.getStatus());
+        reqVO.setCreateTime(buildBetweenTime(2022, 2, 1, 2022, 2, 5));
         // mock 数据
         NotifyTemplateDO dbNotifyTemplate = randomPojo(NotifyTemplateDO.class, o -> { // 等会查询到
             o.setName("芋头");
@@ -122,12 +128,6 @@ public class NotifyTemplateServiceImplTest extends BaseDbUnitTest {
         notifyTemplateMapper.insert(cloneIgnoreId(dbNotifyTemplate, o -> o.setStatus(CommonStatusEnum.DISABLE.getStatus())));
         // 测试 createTime 不匹配
         notifyTemplateMapper.insert(cloneIgnoreId(dbNotifyTemplate, o -> o.setCreateTime(buildTime(2022, 1, 5))));
-        // 准备参数
-        NotifyTemplatePageReqVO reqVO = new NotifyTemplatePageReqVO();
-        reqVO.setName("芋");
-        reqVO.setCode("est_01");
-        reqVO.setStatus(CommonStatusEnum.ENABLE.getStatus());
-        reqVO.setCreateTime(buildBetweenTime(2022, 2, 1, 2022, 2, 5));
 
         // 调用
         PageResult<NotifyTemplateDO> pageResult = notifyTemplateService.getNotifyTemplatePage(reqVO);

@@ -6,7 +6,7 @@ import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.collection.CollectionUtils;
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
-import cn.iocoder.yudao.module.promotion.controller.admin.combination.vo.recrod.CombinationRecordReqPageVO;
+import cn.iocoder.yudao.module.promotion.controller.admin.combination.vo.recrod.CombinationRecordPageReqVO;
 import cn.iocoder.yudao.module.promotion.controller.app.combination.vo.record.AppCombinationRecordPageReqVO;
 import cn.iocoder.yudao.module.promotion.dal.dataobject.combination.CombinationRecordDO;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -32,22 +32,25 @@ public interface CombinationRecordMapper extends BaseMapperX<CombinationRecordDO
     }
 
     /**
-     * 查询拼团记录
+     * 查询指定编号、指定状态的拼团记录
      *
-     * @param headId 团长编号
+     * 参团时传入团长的拼团记录编号，用于查询进行中的团长记录
+     *
+     * @param id     拼团记录编号
+     * @param status 拼团状态
      * @return 拼团记录
      */
-    default CombinationRecordDO selectByHeadId(Long headId, Integer status) {
+    default CombinationRecordDO selectByIdAndStatus(Long id, Integer status) {
         return selectOne(new LambdaQueryWrapperX<CombinationRecordDO>()
-                .eq(CombinationRecordDO::getId, headId)
+                .eq(CombinationRecordDO::getId, id)
                 .eq(CombinationRecordDO::getStatus, status));
     }
 
     /**
      * 查询拼团记录
      *
-     * @param userId     用户 id
-     * @param activityId 活动 id
+     * @param userId     用户编号
+     * @param activityId 拼团活动编号
      * @return 拼团记录
      */
     default List<CombinationRecordDO> selectListByUserIdAndActivityId(Long userId, Long activityId) {
@@ -57,29 +60,35 @@ public interface CombinationRecordMapper extends BaseMapperX<CombinationRecordDO
     }
 
     /**
-     * 获取最近的 count 条数据
+     * 查询最近的 count 条拼团记录
      *
      * @param count 数量
      * @return 拼团记录列表
      */
     default List<CombinationRecordDO> selectLatestList(int count) {
-        return selectList(new LambdaQueryWrapperX<CombinationRecordDO>()
-                .orderByDesc(CombinationRecordDO::getId)
-                .last("LIMIT " + count));
+        return selectListLimitN(new LambdaQueryWrapperX<CombinationRecordDO>()
+                .orderByDesc(CombinationRecordDO::getId), count);
     }
 
     default List<CombinationRecordDO> selectListByActivityIdAndStatusAndHeadId(Long activityId, Integer status,
                                                                                Long headId, Integer count) {
-        return selectList(new LambdaQueryWrapperX<CombinationRecordDO>()
+        return selectListLimitN(new LambdaQueryWrapperX<CombinationRecordDO>()
                 .eqIfPresent(CombinationRecordDO::getActivityId, activityId)
                 .eqIfPresent(CombinationRecordDO::getStatus, status)
                 .eq(CombinationRecordDO::getHeadId, headId)
-                .orderByDesc(CombinationRecordDO::getId)
-                .last("LIMIT " + count));
+                .orderByDesc(CombinationRecordDO::getId), count);
     }
 
-    default Map<Long, Integer> selectCombinationRecordCountMapByActivityIdAndStatusAndHeadId(Collection<Long> activityIds,
-                                                                                             Integer status, Long headId) {
+    /**
+     * 按活动分组，统计参与拼团的用户数（按 user_id 去重）
+     *
+     * @param activityIds 活动编号数组
+     * @param status      拼团状态，可为 null
+     * @param headId      团长编号，可为 null
+     * @return key：活动编号；value：去重后的用户数
+     */
+    default Map<Long, Integer> selectCountMapByActivityIdsAndStatusAndHeadId(Collection<Long> activityIds,
+                                                                             Integer status, Long headId) {
         // SQL count 查询
         List<Map<String, Object>> result = selectMaps(new QueryWrapper<CombinationRecordDO>()
                 .select("COUNT(DISTINCT(user_id)) AS recordCount, activity_id AS activityId")
@@ -96,16 +105,16 @@ public interface CombinationRecordMapper extends BaseMapperX<CombinationRecordDO
                 record -> MapUtil.getInt(record, "recordCount"));
     }
 
-    default PageResult<CombinationRecordDO> selectPage(CombinationRecordReqPageVO pageVO) {
+    default PageResult<CombinationRecordDO> selectPage(CombinationRecordPageReqVO pageReqVO) {
         LambdaQueryWrapperX<CombinationRecordDO> queryWrapper = new LambdaQueryWrapperX<CombinationRecordDO>()
-                .eqIfPresent(CombinationRecordDO::getStatus, pageVO.getStatus())
-                .betweenIfPresent(CombinationRecordDO::getCreateTime, pageVO.getCreateTime());
+                .eqIfPresent(CombinationRecordDO::getStatus, pageReqVO.getStatus())
+                .betweenIfPresent(CombinationRecordDO::getCreateTime, pageReqVO.getCreateTime());
         // 如果 headId 非空，说明查询指定团的团长 + 团员的拼团记录
-        if (pageVO.getHeadId() != null) {
-            queryWrapper.eq(CombinationRecordDO::getId, pageVO.getHeadId()) // 团长
-                    .or().eq(CombinationRecordDO::getHeadId, pageVO.getHeadId()); // 团员
+        if (pageReqVO.getHeadId() != null) {
+            queryWrapper.eq(CombinationRecordDO::getId, pageReqVO.getHeadId()) // 团长
+                    .or().eq(CombinationRecordDO::getHeadId, pageReqVO.getHeadId()); // 团员
         }
-        return selectPage(pageVO, queryWrapper);
+        return selectPage(pageReqVO, queryWrapper);
     }
 
     /**
@@ -116,7 +125,7 @@ public interface CombinationRecordMapper extends BaseMapperX<CombinationRecordDO
      * @param headId       团长编号，可为 null
      * @return 记录数
      */
-    default Long selectCountByHeadAndStatusAndVirtualGroup(Integer status, Boolean virtualGroup, Long headId) {
+    default Long selectCountByStatusAndVirtualGroupAndHeadId(Integer status, Boolean virtualGroup, Long headId) {
         return selectCount(new LambdaQueryWrapperX<CombinationRecordDO>()
                 .eqIfPresent(CombinationRecordDO::getStatus, status)
                 .eqIfPresent(CombinationRecordDO::getVirtualGroup, virtualGroup)

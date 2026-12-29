@@ -1,8 +1,8 @@
 package cn.iocoder.yudao.module.bpm.service.definition;
 
+import com.google.common.collect.ImmutableSet;
 import cn.hutool.core.collection.ListUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.framework.common.util.collection.SetUtils;
 import cn.iocoder.yudao.framework.test.core.ut.BaseMockitoUnitTest;
 import cn.iocoder.yudao.module.bpm.controller.admin.definition.vo.process.BpmProcessDefinitionPageReqVO;
 import cn.iocoder.yudao.module.bpm.dal.dataobject.definition.BpmProcessDefinitionInfoDO;
@@ -12,7 +12,9 @@ import cn.iocoder.yudao.module.system.api.user.dto.AdminUserRespDTO;
 import org.flowable.common.engine.impl.db.SuspensionState;
 import org.flowable.engine.RepositoryService;
 import org.flowable.engine.repository.Deployment;
+import org.flowable.engine.repository.DeploymentBuilder;
 import org.flowable.engine.repository.DeploymentQuery;
+import org.flowable.engine.repository.Model;
 import org.flowable.engine.repository.ProcessDefinition;
 import org.flowable.engine.repository.ProcessDefinitionQuery;
 import org.junit.jupiter.api.Test;
@@ -20,7 +22,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
+import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
+import static cn.iocoder.yudao.module.bpm.enums.ErrorCodeConstants.PROCESS_DEFINITION_KEY_NOT_MATCH;
+import static cn.iocoder.yudao.module.bpm.enums.ErrorCodeConstants.PROCESS_DEFINITION_NAME_NOT_MATCH;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -125,7 +132,7 @@ public class BpmProcessDefinitionServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用，并断言
         assertEquals(Collections.singletonList(deployment),
-                processDefinitionService.getDeploymentList(SetUtils.asSet("deployment-1", "deployment-2")));
+                processDefinitionService.getDeploymentList(ImmutableSet.of("deployment-1", "deployment-2")));
     }
 
     @Test
@@ -137,11 +144,13 @@ public class BpmProcessDefinitionServiceImplTest extends BaseMockitoUnitTest {
         // 调用：挂起状态恢复为激活
         when(definition.isSuspended()).thenReturn(true);
         processDefinitionService.updateProcessDefinitionState("definition-1", SuspensionState.ACTIVE.getStateCode());
+        // 断言
         verify(repositoryService).activateProcessDefinitionById("definition-1", false, null);
 
         // 调用：激活状态挂起
         when(definition.isSuspended()).thenReturn(false);
         processDefinitionService.updateProcessDefinitionState("definition-1", SuspensionState.SUSPENDED.getStateCode());
+        // 断言
         verify(repositoryService).suspendProcessDefinitionById("definition-1", false, null);
     }
 
@@ -157,6 +166,56 @@ public class BpmProcessDefinitionServiceImplTest extends BaseMockitoUnitTest {
         PageResult<ProcessDefinition> result = processDefinitionService.getProcessDefinitionPage(pageVO);
         assertEquals(0L, result.getTotal());
         assertTrue(result.getList().isEmpty());
+    }
+
+    @Test
+    public void testCreateProcessDefinition_keyNotMatch() {
+        // 准备参数
+        Model model = mock(Model.class);
+        when(model.getKey()).thenReturn("leave");
+        // mock 方法：部署后的流程定义 key 和模型不一致
+        ProcessDefinition definition = mockDeployedProcessDefinition();
+        when(definition.getKey()).thenReturn("reimbursement");
+
+        // 调用，并断言异常
+        assertServiceException(() -> processDefinitionService.createProcessDefinition(model, null, new byte[0], null, null),
+                PROCESS_DEFINITION_KEY_NOT_MATCH, "leave", "reimbursement");
+        // 断言：没有写入流程定义的拓展信息
+        verify(processDefinitionMapper, never()).insert(any(BpmProcessDefinitionInfoDO.class));
+    }
+
+    @Test
+    public void testCreateProcessDefinition_nameNotMatch() {
+        // 准备参数
+        Model model = mock(Model.class);
+        when(model.getKey()).thenReturn("leave");
+        when(model.getName()).thenReturn("请假");
+        // mock 方法：部署后的流程定义 name 和模型不一致
+        ProcessDefinition definition = mockDeployedProcessDefinition();
+        when(definition.getKey()).thenReturn("leave");
+        when(definition.getName()).thenReturn("报销");
+
+        // 调用，并断言异常
+        assertServiceException(() -> processDefinitionService.createProcessDefinition(model, null, new byte[0], null, null),
+                PROCESS_DEFINITION_NAME_NOT_MATCH, "请假", "报销");
+        // 断言：没有写入流程定义的拓展信息
+        verify(processDefinitionMapper, never()).insert(any(BpmProcessDefinitionInfoDO.class));
+    }
+
+    /**
+     * mock 部署流程，返回部署出来的流程定义
+     */
+    private ProcessDefinition mockDeployedProcessDefinition() {
+        Deployment deployment = mock(Deployment.class);
+        when(deployment.getId()).thenReturn("deployment-1");
+        DeploymentBuilder deploymentBuilder = mock(DeploymentBuilder.class, RETURNS_SELF);
+        doReturn(deployment).when(deploymentBuilder).deploy();
+        when(repositoryService.createDeployment()).thenReturn(deploymentBuilder);
+        ProcessDefinition definition = mock(ProcessDefinition.class);
+        when(repositoryService.createProcessDefinitionQuery()).thenReturn(processDefinitionQuery);
+        when(processDefinitionQuery.deploymentId("deployment-1")).thenReturn(processDefinitionQuery);
+        when(processDefinitionQuery.singleResult()).thenReturn(definition);
+        return definition;
     }
 
 }

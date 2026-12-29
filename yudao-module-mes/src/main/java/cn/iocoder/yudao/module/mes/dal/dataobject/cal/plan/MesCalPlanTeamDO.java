@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.cal.team.MesCalTeamDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * MES 计划班组关联 DO
@@ -15,8 +18,6 @@ import lombok.*;
 @TableName("mes_cal_plan_team")
 @KeySequence("mes_cal_plan_team_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

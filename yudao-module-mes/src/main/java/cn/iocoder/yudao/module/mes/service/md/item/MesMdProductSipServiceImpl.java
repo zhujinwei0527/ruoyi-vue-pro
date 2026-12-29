@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.md.item.vo.sip.MesMdProductS
 import cn.iocoder.yudao.module.mes.dal.dataobject.md.item.MesMdProductSipDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.md.item.MesMdProductSipMapper;
 import cn.iocoder.yudao.module.mes.service.pro.process.MesProProcessService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -54,7 +55,11 @@ public class MesMdProductSipServiceImpl implements MesMdProductSipService {
         productSipMapper.updateById(updateObj);
     }
 
-    private void validateProductSipSaveData(MesMdProductSipSaveReqVO reqVO, Long excludeId) {
+    /**
+     * 校验产品 SIP 的保存数据：同一产品下排列顺序唯一；填了工序时，工序存在且启用
+     */
+    @VisibleForTesting
+    void validateProductSipSaveData(MesMdProductSipSaveReqVO reqVO, Long excludeId) {
         // 校验排列顺序的唯一性
         validateSortUnique(reqVO.getItemId(), reqVO.getSort(), excludeId);
         // 校验工序存在
@@ -71,13 +76,21 @@ public class MesMdProductSipServiceImpl implements MesMdProductSipService {
         productSipMapper.deleteById(id);
     }
 
-    private void validateProductSipExists(Long id) {
+    /**
+     * 校验产品 SIP 存在
+     */
+    @VisibleForTesting
+    void validateProductSipExists(Long id) {
         if (productSipMapper.selectById(id) == null) {
             throw exception(MD_PRODUCT_SIP_NOT_EXISTS);
         }
     }
 
-    private void validateSortUnique(Long itemId, Integer sort, Long excludeId) {
+    /**
+     * 校验同一产品下排列顺序唯一；excludeId 是更新时要排除的自身编号
+     */
+    @VisibleForTesting
+    void validateSortUnique(Long itemId, Integer sort, Long excludeId) {
         Long count = productSipMapper.selectCountByItemIdAndSort(itemId, sort, excludeId);
         if (count > 0) {
             throw exception(MD_PRODUCT_SIP_SORT_DUPLICATE);
@@ -96,7 +109,7 @@ public class MesMdProductSipServiceImpl implements MesMdProductSipService {
 
     @Override
     public List<MesMdProductSipDO> getProductSipListByItemId(Long itemId) {
-        return productSipMapper.selectByItemId(itemId);
+        return productSipMapper.selectListByItemId(itemId);
     }
 
     @Override

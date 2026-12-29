@@ -19,6 +19,7 @@ import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseAreaService;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseLocationService;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +46,7 @@ public class MesMdWorkstationServiceImpl implements MesMdWorkstationService {
     private MesMdWorkstationMapper workstationMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesMdWorkstationMachineService workstationMachineService;
     @Resource
     private MesMdWorkstationToolService workstationToolService;
@@ -91,13 +92,17 @@ public class MesMdWorkstationServiceImpl implements MesMdWorkstationService {
         workstationMapper.updateById(updateObj);
     }
 
-    private void validateWorkstationSaveData(Long id, MesMdWorkstationSaveReqVO reqVO) {
+    /**
+     * 校验工作站的保存数据：编码、名称唯一，车间、工序存在且启用；并处理仓库层级（未指定仓库时补成虚拟线边库）
+     */
+    @VisibleForTesting
+    void validateWorkstationSaveData(Long id, MesMdWorkstationSaveReqVO reqVO) {
         // 校验编码唯一
         validateWorkstationCodeUnique(id, reqVO.getCode());
         // 校验名称唯一
         validateWorkstationNameUnique(id, reqVO.getName());
-        // 校验车间存在
-        validateWorkshopExists(reqVO.getWorkshopId());
+        // 校验车间存在且启用
+        validateWorkshopExistsAndEnable(reqVO.getWorkshopId());
         // 校验工序存在
         processService.validateProcessExistsAndEnable(reqVO.getProcessId());
         // 处理仓库层级（未指定仓库时自动设置虚拟线边库）
@@ -130,16 +135,23 @@ public class MesMdWorkstationServiceImpl implements MesMdWorkstationService {
     @Override
     public MesMdWorkstationDO validateWorkstationExistsAndEnable(Long id) {
         MesMdWorkstationDO workstation = validateWorkstationExists(id);
-        if (ObjUtil.notEqual(CommonStatusEnum.ENABLE.getStatus(), workstation.getStatus())) {
+        if (CommonStatusEnum.isDisable(workstation.getStatus())) {
             throw exception(MD_WORKSTATION_IS_DISABLE);
         }
         return workstation;
     }
 
-    private void validateWorkshopExists(Long workshopId) {
+    /**
+     * 校验车间存在且启用
+     */
+    @VisibleForTesting
+    void validateWorkshopExistsAndEnable(Long workshopId) {
         MesMdWorkshopDO workshop = workshopService.getWorkshop(workshopId);
         if (workshop == null) {
             throw exception(MD_WORKSHOP_NOT_EXISTS);
+        }
+        if (CommonStatusEnum.isDisable(workshop.getStatus())) {
+            throw exception(MD_WORKSHOP_IS_DISABLE);
         }
     }
 
@@ -208,7 +220,11 @@ public class MesMdWorkstationServiceImpl implements MesMdWorkstationService {
         }
     }
 
-    private void validateWorkstationCodeUnique(Long id, String code) {
+    /**
+     * 校验工作站编码唯一
+     */
+    @VisibleForTesting
+    void validateWorkstationCodeUnique(Long id, String code) {
         MesMdWorkstationDO workstation = workstationMapper.selectByCode(code);
         if (workstation == null) {
             return;
@@ -218,7 +234,11 @@ public class MesMdWorkstationServiceImpl implements MesMdWorkstationService {
         }
     }
 
-    private void validateWorkstationNameUnique(Long id, String name) {
+    /**
+     * 校验工作站名称唯一
+     */
+    @VisibleForTesting
+    void validateWorkstationNameUnique(Long id, String name) {
         MesMdWorkstationDO workstation = workstationMapper.selectByName(name);
         if (workstation == null) {
             return;

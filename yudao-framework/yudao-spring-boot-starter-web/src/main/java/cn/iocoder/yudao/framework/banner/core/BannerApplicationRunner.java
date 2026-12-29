@@ -84,7 +84,7 @@ public class BannerApplicationRunner implements ApplicationRunner {
             }
             // AI 大模型
             if (isNotPresent("cn.iocoder.yudao.module.ai.framework.web.config.AiWebConfiguration")) {
-                System.out.println("[AI 大模型 yudao-module-ai - 已禁用][参考 https://doc.iocoder.cn/ai/build/ 开启]");
+                System.out.println("[AI Agent 平台（SpringAI） yudao-module-ai-springai - 已禁用][参考 https://doc.iocoder.cn/ai/build/ 开启]");
             }
             // IoT 物联网
             if (isNotPresent("cn.iocoder.yudao.module.iot.framework.web.config.IotWebConfiguration")) {

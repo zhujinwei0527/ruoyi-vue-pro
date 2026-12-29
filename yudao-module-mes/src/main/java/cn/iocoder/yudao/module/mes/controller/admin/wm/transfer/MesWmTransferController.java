@@ -16,7 +16,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -36,14 +43,14 @@ public class MesWmTransferController {
     private MesWmTransferService transferService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建转移单")
+    @Operation(summary = "新增转移单")
     @PreAuthorize("@ss.hasPermission('mes:wm-transfer:create')")
     public CommonResult<Long> createTransfer(@Valid @RequestBody MesWmTransferSaveReqVO createReqVO) {
         return success(transferService.createTransfer(createReqVO));
     }
 
     @PutMapping("/update")
-    @Operation(summary = "修改转移单")
+    @Operation(summary = "更新转移单")
     @PreAuthorize("@ss.hasPermission('mes:wm-transfer:update')")
     public CommonResult<Boolean> updateTransfer(@Valid @RequestBody MesWmTransferSaveReqVO updateReqVO) {
         transferService.updateTransfer(updateReqVO);
@@ -60,7 +67,7 @@ public class MesWmTransferController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得转移单")
+    @Operation(summary = "查询转移单")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('mes:wm-transfer:query')")
     public CommonResult<MesWmTransferRespVO> getTransfer(@RequestParam("id") Long id) {
@@ -69,7 +76,7 @@ public class MesWmTransferController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得转移单分页")
+    @Operation(summary = "查询转移单分页")
     @PreAuthorize("@ss.hasPermission('mes:wm-transfer:query')")
     public CommonResult<PageResult<MesWmTransferRespVO>> getTransferPage(
             @Valid MesWmTransferPageReqVO pageReqVO) {

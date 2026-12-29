@@ -16,9 +16,9 @@ import java.util.List;
 public interface CrmCustomerLimitConfigService {
 
     /**
-     * 创建客户限制配置
+     * 新增客户限制配置
      *
-     * @param createReqVO 创建信息
+     * @param createReqVO 新增信息
      * @return 编号
      */
     Long createCustomerLimitConfig(@Valid CrmCustomerLimitConfigSaveReqVO createReqVO);
@@ -38,7 +38,7 @@ public interface CrmCustomerLimitConfigService {
     void deleteCustomerLimitConfig(Long id);
 
     /**
-     * 获得客户限制配置
+     * 查询客户限制配置
      *
      * @param id 编号
      * @return 客户限制配置
@@ -46,7 +46,7 @@ public interface CrmCustomerLimitConfigService {
     CrmCustomerLimitConfigDO getCustomerLimitConfig(Long id);
 
     /**
-     * 获得客户限制配置分页
+     * 查询客户限制配置分页
      *
      * @param pageReqVO 分页查询
      * @return 客户限制配置分页
@@ -54,11 +54,12 @@ public interface CrmCustomerLimitConfigService {
     PageResult<CrmCustomerLimitConfigDO> getCustomerLimitConfigPage(CrmCustomerLimitConfigPageReqVO pageReqVO);
 
     /**
-     * 查询用户对应的配置列表
+     * 查询指定规则类型和用户的客户限制配置列表
      *
-     * @param type   类型
-     * @param userId 用户类型
+     * @param type   规则类型
+     * @param userId 用户编号
+     * @return 配置列表，包括用户自身和所在部门命中的配置
      */
-    List<CrmCustomerLimitConfigDO> getCustomerLimitConfigListByUserId(Integer type, Long userId);
+    List<CrmCustomerLimitConfigDO> getCustomerLimitConfigListByTypeAndUserId(Integer type, Long userId);
 
 }

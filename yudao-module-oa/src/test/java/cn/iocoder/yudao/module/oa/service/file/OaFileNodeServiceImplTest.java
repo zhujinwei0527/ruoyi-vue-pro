@@ -5,7 +5,13 @@ import cn.iocoder.yudao.framework.common.exception.ServiceException;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.test.core.ut.BaseDbUnitTest;
 import cn.iocoder.yudao.module.infra.api.file.FileApi;
-import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.*;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileNodeCopyReqVO;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileNodeMoveReqVO;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileNodePageReqVO;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileNodeRenameReqVO;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileNodeRespVO;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileNodeSaveReqVO;
+import cn.iocoder.yudao.module.oa.controller.admin.file.vo.node.OaFileStorageRespVO;
 import cn.iocoder.yudao.module.oa.dal.dataobject.file.OaFileFavoriteDO;
 import cn.iocoder.yudao.module.oa.dal.dataobject.file.OaFileNodeDO;
 import cn.iocoder.yudao.module.oa.dal.dataobject.file.OaFilePermissionDO;
@@ -13,13 +19,14 @@ import cn.iocoder.yudao.module.oa.dal.mysql.file.OaFileNodeMapper;
 import cn.iocoder.yudao.module.oa.framework.config.OaProperties;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
 import cn.iocoder.yudao.module.system.api.user.dto.AdminUserRespDTO;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import javax.annotation.Resource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.mock.mockito.MockBean;
 
-import javax.annotation.Resource;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
@@ -45,7 +52,7 @@ import static org.mockito.Mockito.*;
 public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
     @Resource
-    private OaFileNodeService fileNodeService;
+    private OaFileNodeServiceImpl fileNodeService;
 
     @Resource
     private OaFileNodeMapper fileNodeMapper;
@@ -209,9 +216,10 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         OaFileNodeDO child = randomFileNodeDO(3L, 1L, 0); child.setCreator("10");
         fileNodeMapper.insert(root); fileNodeMapper.insert(existing); fileNodeMapper.insert(child);
 
-        // 调用，并断言：不能复制到自身下级
+        // 调用，并断言异常：不能复制到自身下级
         assertServiceException(() -> fileNodeService.copyFileNode(new OaFileNodeCopyReqVO().setId(1L)
                 .setParentId(3L), 10L), FILE_NODE_PATH_INVALID);
+        // 断言
         Long id = fileNodeService.copyFileNode(new OaFileNodeCopyReqVO().setId(1L).setParentId(0L), 10L);
         assertEquals("资料(2)", fileNodeMapper.selectById(id).getName());
     }
@@ -225,6 +233,7 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> fileNodeService.copyFileNode(new OaFileNodeCopyReqVO().setId(1L)
                 .setParentId(0L), 10L), FILE_NODE_ACCESS_DENIED);
+        // 断言
         assertEquals(1L, fileNodeMapper.selectCount());
     }
 
@@ -284,7 +293,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         fileNodeService.updateFileNodeName(reqVO, 1L);
-
         // 断言
         OaFileNodeDO result = fileNodeMapper.selectById(1L);
         assertEquals("研发/说明.txt", result.getName());
@@ -318,13 +326,12 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         fileNodeMapper.insert(node);
 
         // mock 方法
-        when(fileApi.presignGetUrl(node.getUrl(), 300)).thenReturn("https://example.com/files/download.txt");
+        when(fileApi.presignGetUrlQuietly(node.getUrl(), 300)).thenReturn("https://example.com/files/download.txt");
         when(fileFavoriteService.getFileFavoriteListByUserIdAndNodeIds(eq(1L), anyCollection()))
                 .thenReturn(Collections.singletonList(new OaFileFavoriteDO().setNodeId(node.getId())));
 
         // 调用
         OaFileNodeRespVO result = fileNodeService.getFileNode(node.getId(), 1L);
-
         // 断言
         assertEquals(node.getId(), result.getId());
         assertEquals(node.getName(), result.getName());
@@ -332,7 +339,7 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         assertEquals(4, result.getLevel());
         assertTrue(result.getFavorite());
         assertEquals("https://example.com/files/download.txt", result.getUrl());
-        verify(fileApi).presignGetUrl(node.getUrl(), 300);
+        verify(fileApi).presignGetUrlQuietly(node.getUrl(), 300);
     }
 
     @Test
@@ -350,7 +357,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         OaFileNodeRespVO result = fileNodeService.getFileNode(1L, 1L);
-
         // 断言
         assertEquals(node.getName(), result.getName());
         assertEquals(1, result.getLevel());
@@ -371,14 +377,32 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
                 .setSubjectId(1L).setLevel(2);
         when(filePermissionService.getFilePermissionListByNodeIds(anyCollection()))
                 .thenReturn(Collections.singletonList(permission));
-        when(fileApi.presignGetUrl(node.getUrl(), 300)).thenReturn("https://example.com/download.txt");
+        when(fileApi.presignGetUrlQuietly(node.getUrl(), 300)).thenReturn("https://example.com/download.txt");
 
         // 调用
         OaFileNodeRespVO result = fileNodeService.getFileNode(1L, 1L);
-
         // 断言
         assertEquals(2, result.getLevel());
         assertEquals("https://example.com/download.txt", result.getUrl());
+        verify(fileApi).presignGetUrlQuietly(node.getUrl(), 300);
+    }
+
+    @Test
+    public void testGetFileNode_nonS3Fallback() {
+        // mock 数据：本地/数据库等不支持预签名的文件客户端应平滑回退原 URL，不抛系统异常
+        OaFileNodeDO node = randomFileNodeDO(1L, 0L, 0).setType(1)
+                .setUrl("http://127.0.0.1:48080/admin-api/infra/file/4/get/demo.txt");
+        node.setCreator("1");
+        fileNodeMapper.insert(node);
+        // mock 方法
+        when(fileApi.presignGetUrlQuietly(node.getUrl(), 300)).thenCallRealMethod();
+        when(fileApi.presignGetUrl(node.getUrl(), 300)).thenThrow(new UnsupportedOperationException("不支持的操作"));
+
+        // 调用
+        OaFileNodeRespVO result = fileNodeService.getFileNode(node.getId(), 1L);
+        // 断言
+        assertEquals(node.getUrl(), result.getUrl());
+        verify(fileApi).presignGetUrlQuietly(node.getUrl(), 300);
         verify(fileApi).presignGetUrl(node.getUrl(), 300);
     }
 
@@ -421,7 +445,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         OaFileNodeRespVO result = fileNodeService.getFileNode(1L, 1L);
-
         // 断言
         assertEquals(0, result.getType());
         assertEquals(4, result.getLevel());
@@ -457,7 +480,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         // 调用
         PageResult<OaFileNodeRespVO> rootPage = fileNodeService.getFileNodePage(reqVO, 1L);
         PageResult<OaFileNodeRespVO> searchPage = fileNodeService.getFileNodePage(reqVO.setParentId(null), 1L);
-
         // 断言
         assertEquals(1L, rootPage.getTotal());
         assertEquals(1L, searchPage.getTotal());
@@ -475,7 +497,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<OaFileNodeRespVO> result = fileNodeService.getFileDirectoryList(1L);
-
         // 断言
         assertEquals(1, result.size());
         assertNull(CollUtil.getFirst(result).getUrl());
@@ -500,13 +521,39 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         OaFileStorageRespVO result = fileNodeService.getFileStorage(1L);
-
         // 断言
         assertEquals(300L, result.getUsedSize());
         assertEquals(5L * 1024 * 1024 * 1024, result.getTotalSize());
         assertEquals(1L, result.getFileCount());
         assertEquals(0L, result.getSharedCount());
         assertEquals(0L, result.getReceivedCount());
+    }
+
+    @Test
+    public void testGetFileStorage_usedSizeNullAndDeleted() {
+        // mock 数据：本人文件的 size 为 NULL，已删除的文件不计入
+        OaFileNodeDO nullSize = randomFileNodeDO(1L, 0L, 0).setType(1);
+        nullSize.setCreator("1");
+        fileNodeMapper.insert(nullSize);
+        fileNodeMapper.update(null, new LambdaUpdateWrapper<OaFileNodeDO>().setSql("size = NULL")
+                .eq(OaFileNodeDO::getId, 1L));
+        OaFileNodeDO deleted = randomFileNodeDO(2L, 0L, 0).setType(1).setSize(500L);
+        deleted.setCreator("1");
+        fileNodeMapper.insert(deleted);
+        fileNodeMapper.deleteById(2L);
+        assertNull(fileNodeMapper.selectById(1L).getSize());
+        assertNull(fileNodeMapper.selectById(2L));
+
+        // 调用，并断言：size 均为 NULL 时为 0
+        assertEquals(0L, fileNodeService.getFileStorage(1L).getUsedSize());
+
+        // mock 数据：NULL 与有值的文件并存
+        OaFileNodeDO normal = randomFileNodeDO(3L, 0L, 0).setType(1).setSize(100L);
+        normal.setCreator("1");
+        fileNodeMapper.insert(normal);
+
+        // 调用，并断言：只累加有值的文件
+        assertEquals(100L, fileNodeService.getFileStorage(1L).getUsedSize());
     }
 
     @Test
@@ -538,7 +585,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         OaFileStorageRespVO result = fileNodeService.getFileStorage(1L);
-
         // 断言
         assertEquals(1L, result.getSharedCount());
         assertEquals(1L, result.getReceivedCount());
@@ -585,7 +631,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testValidateFileNodeAvailable_notExists() {
-
         // 调用，并断言异常
         assertServiceException(() -> fileNodeService.validateFileNodeAvailable(1L), FILE_NODE_NOT_EXISTS);
     }
@@ -694,6 +739,8 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         // 调用，并断言
         assertEquals(2L, fileNodeService.validateFileNodePermission(2L, 10L, 2).getId());
         permission.setInherit(false);
+
+        // 调用，并断言异常
         assertServiceException(() -> fileNodeService.validateFileNodePermission(2L, 10L, 1), FILE_NODE_ACCESS_DENIED);
         permission.setInherit(true).setExpireTime(LocalDateTime.now().minusDays(1));
         assertServiceException(() -> fileNodeService.validateFileNodePermission(2L, 10L, 1), FILE_NODE_ACCESS_DENIED);
@@ -805,6 +852,7 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
 
         // 调用，并断言异常
         assertServiceException(() -> fileNodeService.createFileNode(reqVO, 10L), FILE_STORAGE_NOT_ENOUGH);
+        // 断言
         assertEquals(1L, fileNodeMapper.selectCount());
     }
 
@@ -1247,8 +1295,6 @@ public class OaFileNodeServiceImplTest extends BaseDbUnitTest {
         assertEquals(1, result.size());
         assertEquals(1L, CollUtil.getFirst(result).getId());
     }
-
-    // ========== 随机对象 ==========
 
     /**
      * 构造大小为零的目录节点。

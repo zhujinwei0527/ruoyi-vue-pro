@@ -14,6 +14,7 @@ import cn.iocoder.yudao.module.wms.service.order.check.WmsCheckOrderService;
 import cn.iocoder.yudao.module.wms.service.order.movement.WmsMovementOrderService;
 import cn.iocoder.yudao.module.wms.service.order.receipt.WmsReceiptOrderService;
 import cn.iocoder.yudao.module.wms.service.order.shipment.WmsShipmentOrderService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -77,12 +78,25 @@ public class WmsWarehouseServiceImpl implements WmsWarehouseService {
         warehouseMapper.updateById(updateObj);
     }
 
-    private void validateWarehouseSaveData(WmsWarehouseSaveReqVO reqVO) {
+    /**
+     * 校验仓库的保存数据：仓库名称、仓库编号唯一
+     *
+     * @param reqVO 仓库保存信息
+     */
+    @VisibleForTesting
+    void validateWarehouseSaveData(WmsWarehouseSaveReqVO reqVO) {
         validateWarehouseNameUnique(reqVO.getId(), reqVO.getName());
         validateWarehouseCodeUnique(reqVO.getId(), reqVO.getCode());
     }
 
-    private void validateWarehouseNameUnique(Long id, String name) {
+    /**
+     * 校验仓库名称唯一
+     *
+     * @param id 主键，新增时为空
+     * @param name 仓库名称
+     */
+    @VisibleForTesting
+    void validateWarehouseNameUnique(Long id, String name) {
         WmsWarehouseDO warehouse = warehouseMapper.selectByName(name);
         if (warehouse == null) {
             return;
@@ -92,7 +106,14 @@ public class WmsWarehouseServiceImpl implements WmsWarehouseService {
         }
     }
 
-    private void validateWarehouseCodeUnique(Long id, String code) {
+    /**
+     * 校验仓库编号唯一
+     *
+     * @param id 主键，新增时为空
+     * @param code 仓库编号
+     */
+    @VisibleForTesting
+    void validateWarehouseCodeUnique(Long id, String code) {
         WmsWarehouseDO warehouse = warehouseMapper.selectByCode(code);
         if (warehouse == null) {
             return;
@@ -113,7 +134,13 @@ public class WmsWarehouseServiceImpl implements WmsWarehouseService {
         warehouseMapper.deleteById(id);
     }
 
-    private void validateWarehouseUnused(Long id) {
+    /**
+     * 校验仓库没有库存余额，也没有被入库单、出库单、移库单、盘库单使用
+     *
+     * @param id 仓库编号
+     */
+    @VisibleForTesting
+    void validateWarehouseUnused(Long id) {
         if (inventoryService.getInventoryCountByWarehouseId(id) > 0) {
             throw exception(WAREHOUSE_HAS_INVENTORY);
         }

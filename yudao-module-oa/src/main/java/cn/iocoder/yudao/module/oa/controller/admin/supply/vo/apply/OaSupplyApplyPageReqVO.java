@@ -1,10 +1,9 @@
 package cn.iocoder.yudao.module.oa.controller.admin.supply.vo.apply;
 
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
-import cn.iocoder.yudao.module.oa.enums.supply.*;
 import io.swagger.v3.oas.annotations.media.Schema;
+import javax.validation.constraints.Size;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import javax.validation.constraints.*;
@@ -14,7 +13,6 @@ import static cn.iocoder.yudao.framework.common.util.date.DateUtils.FORMAT_YEAR_
 
 @Schema(description = "管理后台 - 用品领用申请分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class OaSupplyApplyPageReqVO extends PageParam {
 
     @Schema(description = "申请单号", example = "YC202609140001")
@@ -28,6 +26,7 @@ public class OaSupplyApplyPageReqVO extends PageParam {
 
     @Schema(description = "创建时间", example = "[\"2026-09-14 00:00:00\", \"2026-09-14 23:59:59\"]")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "创建时间范围格式不正确")
     private LocalDateTime[] createTime;
 
 }

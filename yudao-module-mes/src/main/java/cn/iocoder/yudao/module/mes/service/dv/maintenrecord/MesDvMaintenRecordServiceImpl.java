@@ -13,6 +13,7 @@ import cn.iocoder.yudao.module.mes.enums.dv.MesDvMaintenRecordStatusEnum;
 import cn.iocoder.yudao.module.mes.enums.dv.MesDvCheckPlanTypeEnum;
 import cn.iocoder.yudao.module.mes.service.dv.checkplan.MesDvCheckPlanService;
 import cn.iocoder.yudao.module.mes.service.dv.machinery.MesDvMachineryService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +38,7 @@ public class MesDvMaintenRecordServiceImpl implements MesDvMaintenRecordService 
     private MesDvMaintenRecordMapper maintenRecordMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesDvMaintenRecordLineService maintenRecordLineService;
     @Resource
     private MesDvMachineryService machineryService;
@@ -81,9 +82,9 @@ public class MesDvMaintenRecordServiceImpl implements MesDvMaintenRecordService 
 
         // 2. 状态改为已提交
         MesDvMaintenRecordDO record = maintenRecordMapper.selectById(id);
-        MesDvMaintenRecordDO updateObj = new MesDvMaintenRecordDO();
-        updateObj.setId(id);
-        updateObj.setStatus(MesDvMaintenRecordStatusEnum.SUBMITTED.getStatus());
+        MesDvMaintenRecordDO updateObj = new MesDvMaintenRecordDO()
+                .setId(id)
+                .setStatus(MesDvMaintenRecordStatusEnum.SUBMITTED.getStatus());
         maintenRecordMapper.updateById(updateObj);
 
         // 3. 回写设备台账的【最近保养时间】
@@ -104,7 +105,11 @@ public class MesDvMaintenRecordServiceImpl implements MesDvMaintenRecordService 
         maintenRecordLineService.deleteMaintenRecordLineByRecordId(id);
     }
 
-    private void validateMaintenRecordRelation(MesDvMaintenRecordSaveReqVO reqVO) {
+    /**
+     * 校验保养记录的关联数据：设备存在；填了方案时，方案存在且类型为保养
+     */
+    @VisibleForTesting
+    void validateMaintenRecordRelation(MesDvMaintenRecordSaveReqVO reqVO) {
         // 校验设备是否存在
         machineryService.validateMachineryExists(reqVO.getMachineryId());
         // 校验保养计划是否存在

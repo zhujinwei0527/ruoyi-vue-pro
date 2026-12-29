@@ -63,7 +63,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         // 调用
         Map<String, String> result = executeMaster(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_SCHEMA.getType(),
                 CodegenTemplateTypeEnum.MASTER_NORMAL);
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertSchemaRangePickerGenerated(result);
@@ -75,7 +74,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         // 调用
         Map<String, String> result = executeMaster(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_SCHEMA.getType(),
                 CodegenTemplateTypeEnum.MASTER_ERP);
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertSchemaRangePickerGenerated(result);
@@ -87,7 +85,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         // 调用
         Map<String, String> result = executeMaster(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_SCHEMA.getType(),
                 CodegenTemplateTypeEnum.MASTER_INNER);
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertSchemaRangePickerGenerated(result);
@@ -98,7 +95,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
     public void testExecute_generalTree() {
         // 调用
         Map<String, String> result = executeTree(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_GENERAL.getType());
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertRuleGenerated(result);
@@ -107,11 +103,28 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
     }
 
     @Test
+    public void testExecute_generalTree_customColumn() {
+        // 调用：名称、上级字段分别为 title、superiorId
+        Map<String, String> result = executeCustomTree(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_GENERAL.getType());
+        // 断言
+        assertGeneratedCodeCompatibleWithAntdvNext(result);
+        assertCustomTreeGeneralForm(result);
+    }
+
+    @Test
+    public void testExecute_schemaTree_customColumn() {
+        // 调用：名称、上级字段分别为 title、superiorId
+        Map<String, String> result = executeCustomTree(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_SCHEMA.getType());
+        // 断言
+        assertGeneratedCodeCompatibleWithAntdvNext(result);
+        assertCustomTreeSchemaData(result);
+    }
+
+    @Test
     public void testExecute_generalMasterNormal() {
         // 调用
         Map<String, String> result = executeMaster(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_GENERAL.getType(),
                 CodegenTemplateTypeEnum.MASTER_NORMAL);
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertRuleGenerated(result);
@@ -123,22 +136,23 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
     public void testExecute_generalMasterNormal_oneToOneJoinColumnOnlySelect() {
         // 调用
         Map<String, String> result = executeGeneralMasterNormalWithOneToOneJoinSelect();
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         String content = result.get(STUDENT_TEACHER_FORM_PATH);
         assertNotNull(content, STUDENT_TEACHER_FORM_PATH + "：未生成一对一子表表单");
-        assertTrue(content.contains("<Select v-model:value=\"formData.studentId\""),
-                STUDENT_TEACHER_FORM_PATH + "：应渲染 join 列的 Select 组件");
-        assertTrue(content.contains("<SelectOption"), STUDENT_TEACHER_FORM_PATH + "：应渲染 SelectOption 组件");
-        assertRootValueImport(STUDENT_TEACHER_FORM_PATH, content, "\\bSelectOption\\b");
+        // 断言：join 列由主表编号带入，一对一表单也不渲染、不必填，导入随之去掉
+        assertFalse(content.contains("<Select v-model:value=\"formData.studentId\""),
+                STUDENT_TEACHER_FORM_PATH + "：不应渲染 join 列的 Select 组件");
+        assertFalse(content.contains("<SelectOption"), STUDENT_TEACHER_FORM_PATH + "：不应渲染 SelectOption 组件");
+        assertFalse(createRootImportPattern("import\\s*\\{", "\\bSelectOption\\b").matcher(content).find(),
+                STUDENT_TEACHER_FORM_PATH + "：不应导入 SelectOption 组件");
+        assertFalse(content.contains("studentId: [{ required: true"), STUDENT_TEACHER_FORM_PATH + "：join 列不应必填");
     }
 
     @Test
     public void testExecute_generalMasterNormal_oneToManyJoinColumnOnlySelect() {
         // 调用
         Map<String, String> result = executeGeneralMasterNormalWithOneToManyJoinSelect();
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         String content = result.get(STUDENT_CONTACT_FORM_PATH);
@@ -158,7 +172,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         // 调用
         Map<String, String> result = executeMaster(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_GENERAL.getType(),
                 CodegenTemplateTypeEnum.MASTER_INNER);
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertRuleGenerated(result);
@@ -171,7 +184,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         // 调用
         Map<String, String> result = executeMaster(CodegenFrontTypeEnum.VUE3_VBEN5_ANTDV_NEXT_GENERAL.getType(),
                 CodegenTemplateTypeEnum.MASTER_ERP);
-
         // 断言
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         assertRuleGenerated(result);
@@ -215,6 +227,27 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         return codegenEngine.execute(DbType.MYSQL, table, getColumnList("category"), null, null);
     }
 
+    /**
+     * 执行名称、上级字段为非常规命名的树表，用于检查模板读取树表元数据，而不是写死 name、parentId
+     */
+    private Map<String, String> executeCustomTree(Integer frontType) {
+        CodegenTableDO table = getTable("category")
+                .setFrontType(frontType)
+                .setTemplateType(CodegenTemplateTypeEnum.TREE.getType())
+                .setTreeNameColumnId(31L).setTreeParentColumnId(32L);
+        List<CodegenColumnDO> columns = getColumnList("category");
+        columns.forEach(column -> {
+            if (Long.valueOf(11L).equals(column.getId())) {
+                column.setId(31L);
+                column.setJavaField("title");
+            } else if (Long.valueOf(22L).equals(column.getId())) {
+                column.setId(32L);
+                column.setJavaField("superiorId");
+            }
+        });
+        return codegenEngine.execute(DbType.MYSQL, table, columns, null, null);
+    }
+
     private Map<String, String> executeGeneralMasterNormalWithOneToOneJoinSelect() {
         return executeGeneralMasterNormalWithJoinSelect("teacher", 200L, false);
     }
@@ -223,6 +256,11 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         return executeGeneralMasterNormalWithJoinSelect("contact", 100L, true);
     }
 
+    /**
+     * 生成 general 主子表（MASTER_NORMAL），子表只把关联主表的字段设为 select
+     *
+     * 用于检查关联字段单独作为 select 时，导入判定和生成代码仍然正确。
+     */
     private Map<String, String> executeGeneralMasterNormalWithJoinSelect(String subTableName,
                                                                          Long subJoinColumnId,
                                                                          boolean subJoinMany) {
@@ -271,14 +309,22 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
                 Arrays.asList(contactTable, teacherTable), Arrays.asList(contactColumns, teacherColumns));
     }
 
+    /**
+     * 断言生成代码符合 antdv-next 的用法
+     *
+     * 覆盖三类约定。不使用旧依赖和深层路径，根导入有序且与实际使用一致，RangePicker 都带上默认属性辅助函数。
+     */
     private static void assertGeneratedCodeCompatibleWithAntdvNext(Map<String, String> result) {
+        // 1. 至少有一个文件从 antdv-next 导入
         assertTrue(result.values().stream().anyMatch(content -> content.contains("from 'antdv-next")),
                 "生成结果应使用 antdv-next");
         result.forEach((filePath, content) -> {
+            // 2. 不使用 ant-design-vue、未导出的深层路径和 Form.Item 写法
             assertFalse(content.contains("ant-design-vue"), filePath + "：不应使用 ant-design-vue");
             assertFalse(content.contains("antdv-next/es/"), filePath + "：不应使用未导出的 antdv-next 深层路径");
             assertFalse(content.contains("<Form.Item"), filePath + "：不应使用 Form.Item");
             assertFalse(content.contains("</Form.Item>"), filePath + "：不应使用 Form.Item");
+            // 3. 根导入按 natural 顺序排列，且导入的组件、类型都被实际使用
             assertRootValueImportsSorted(filePath, content);
             assertRootValueImportMatchesUsage(filePath, content,
                     "\\bDateRangePicker\\s+as\\s+RangePicker\\b", "<RangePicker\\b", "RangePicker");
@@ -292,6 +338,7 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
                     "\\bTabs\\b", "<Tabs\\b", "Tabs");
             assertRootTypeImportMatchesUsage(filePath, content,
                     "\\bRule\\b", "\\bRule\\b", "Rule");
+            // 4. RangePicker 的默认属性辅助函数。Vue 模板按组件绑定核对，TypeScript schema 按属性展开核对
             assertRangePickerHelperImportMatchesUsage(filePath, content);
             if (filePath.endsWith(".vue")) {
                 assertRangePickerHelperBindingMatchesComponent(filePath, content);
@@ -305,11 +352,12 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         assertGeneratedCodeCompatibleWithAntdvNext(result);
         String content = result.get(IMPORT_FORM_PATH);
         assertNotNull(content, IMPORT_FORM_PATH + "：未生成导入表单");
-        assertTrue(content.contains("<Upload"), IMPORT_FORM_PATH + "：应生成 Upload 组件");
-        assertRootValueImport(IMPORT_FORM_PATH, content, "\\bUpload\\b");
-        assertTrue(content.contains("beforeUpload(file: File)"), IMPORT_FORM_PATH + "：上传参数应使用原生 File 类型");
-        assertFalse(content.contains("UploadFile"), IMPORT_FORM_PATH + "：不应使用上传列表项类型 UploadFile");
-        assertFalse(content.contains("as unknown as File"), IMPORT_FORM_PATH + "：不应通过双重断言转换上传文件");
+        // 弹窗、选择文件和模板下载由应用的 ExcelImportForm 公共组件提供，导入表单不再直接使用 UI 库
+        assertTrue(content.contains("import { ExcelImportForm } from '#/components/excel-import-form';"),
+                IMPORT_FORM_PATH + "：应复用 ExcelImportForm 公共组件");
+        assertTrue(content.contains("<ExcelImportForm"), IMPORT_FORM_PATH + "：应渲染 ExcelImportForm");
+        assertFalse(content.contains("from 'antdv-next'"), IMPORT_FORM_PATH + "：不应直接导入 UI 库");
+        assertFalse(content.contains("<Upload"), IMPORT_FORM_PATH + "：不应再自行渲染 Upload");
         assertFalse(content.contains("FileType"), IMPORT_FORM_PATH + "：不应继续使用旧 FileType");
     }
 
@@ -356,6 +404,11 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
                 usageRegex, bindingName);
     }
 
+    /**
+     * 断言某个名称从 antdv-next 根导入，当且仅当去掉根导入语句后的正文里用到了它
+     *
+     * 缺少导入和多余的孤立导入都会失败。
+     */
     private static void assertRootImportMatchesUsage(String filePath, String content, String importPrefix,
                                                       String expectedImportRegex, String usageRegex,
                                                       String bindingName) {
@@ -368,10 +421,6 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         Pattern pattern = Pattern.compile("import\\s+(?:type\\s+)?\\{[^}]*}\\s*from\\s*'antdv-next';?",
                 Pattern.DOTALL);
         return pattern.matcher(content).replaceAll("");
-    }
-
-    private static void assertRootValueImport(String filePath, String content, String expectedRegex) {
-        assertRootImport(filePath, content, "import\\s*\\{", expectedRegex);
     }
 
     private static void assertRootValueImportsSorted(String filePath, String content) {
@@ -418,14 +467,41 @@ public class CodegenEngineVben5AntdvNextTest extends CodegenEngineAbstractTest {
         return count;
     }
 
-    private static void assertRootImport(String filePath, String content, String importPrefix, String expectedRegex) {
-        Pattern pattern = createRootImportPattern(importPrefix, expectedRegex);
-        assertTrue(pattern.matcher(content).find(), filePath + "：缺少合法的 antdv-next 根导入 " + expectedRegex);
-    }
-
     private static Pattern createRootImportPattern(String importPrefix, String expectedRegex) {
         return Pattern.compile(importPrefix + "[^}]*" + expectedRegex
                 + "[^}]*}\\s*from\\s*'antdv-next';?", Pattern.DOTALL);
+    }
+
+    private static void assertCustomTreeGeneralForm(Map<String, String> result) {
+        String path = "yudao-ui-admin-vben/src/views/infra/demo/modules/form.vue";
+        String form = result.get(path);
+        assertNotNull(form, path + "：未生成表单");
+        // 虚拟根节点的名称属性、handleTree 的上级字段来自树表元数据，且只对根节点做类型断言
+        assertTrue(form.contains("data.unshift({ id: 0, title: '顶级分类' } as InfraCategoryRespVO);"),
+                path + "：虚拟根节点应使用名称字段 title\n" + form);
+        assertTrue(form.contains("handleTree(data, 'id', 'superiorId')"),
+                path + "：handleTree 应使用上级字段 superiorId\n" + form);
+        assertFalse(form.contains("name: '顶级分类'"), path + "：不应写死 name 字段\n" + form);
+        assertFalse(form.contains("Partial<InfraCategoryRespVO>[]"), path + "：不应把整个列表放宽为 Partial\n" + form);
+        // 编辑打开时，先锁定弹窗，再加载上级选项和详情
+        int openIndex = form.indexOf("async onOpenChange");
+        int lockIndex = form.indexOf("modalApi.lock();", openIndex);
+        int treeIndex = form.indexOf("getCategoryTree()", openIndex);
+        assertTrue(openIndex >= 0 && lockIndex > openIndex && treeIndex > lockIndex,
+                path + "：应先锁定弹窗再加载上级选项\n" + form);
+    }
+
+    private static void assertCustomTreeSchemaData(Map<String, String> result) {
+        String path = "yudao-ui-admin-vben/src/views/infra/demo/data.ts";
+        String data = result.get(path);
+        assertNotNull(data, path + "：未生成 data.ts");
+        // 虚拟根节点的名称属性、handleTree 的上级字段来自树表元数据，且只对根节点做类型断言
+        assertTrue(data.contains("data.unshift({ id: 0, title: '顶级分类' } as InfraCategoryRespVO);"),
+                path + "：虚拟根节点应使用名称字段 title\n" + data);
+        assertTrue(data.contains("handleTree(data, 'id', 'superiorId')"),
+                path + "：handleTree 应使用上级字段 superiorId\n" + data);
+        assertTrue(data.contains("labelField: 'title'"), path + "：labelField 应使用名称字段 title\n" + data);
+        assertFalse(data.contains("Partial<InfraCategoryRespVO>[]"), path + "：不应把整个列表放宽为 Partial\n" + data);
     }
 
 }

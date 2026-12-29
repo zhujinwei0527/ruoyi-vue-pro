@@ -31,6 +31,7 @@ import cn.iocoder.yudao.module.pay.service.channel.PayChannelService;
 import cn.iocoder.yudao.module.pay.service.notify.PayNotifyService;
 import cn.iocoder.yudao.module.pay.service.order.PayOrderService;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -70,10 +71,8 @@ public class PayRefundServiceImpl implements PayRefundService {
     private static final Duration RETRY_WAITING_INTERVAL = Duration.ofMinutes(10);
 
     @Resource
-    private PayProperties payProperties;
-
-    @Resource
     private PayRefundMapper refundMapper;
+
     @Resource
     private PayNoRedisDAO noRedisDAO;
     @Resource
@@ -87,6 +86,9 @@ public class PayRefundServiceImpl implements PayRefundService {
     private PayChannelService channelService;
     @Resource
     private PayNotifyService notifyService;
+
+    @Resource
+    private PayProperties payProperties;
 
     @Override
     public PayRefundDO getRefund(Long id) {
@@ -124,11 +126,11 @@ public class PayRefundServiceImpl implements PayRefundService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Long createRefund(PayRefundCreateReqDTO reqDTO) {
         // 1.1 校验 App
-        PayAppDO app = appService.validPayApp(reqDTO.getAppKey());
+        PayAppDO app = appService.validatePayApp(reqDTO.getAppKey());
         // 1.2 校验支付订单
         PayOrderDO order = validatePayOrderCanRefund(reqDTO, app.getId());
         // 1.3 校验支付渠道是否有效
-        PayChannelDO channel = channelService.validPayChannel(order.getChannelId());
+        PayChannelDO channel = channelService.validatePayChannel(order.getChannelId());
         PayClient<?> client = channelService.getPayClient(channel.getId());
         if (client == null) {
             log.error("[createRefund][渠道编号({}) 找不到对应的支付客户端]", channel.getId());
@@ -218,7 +220,8 @@ public class PayRefundServiceImpl implements PayRefundService {
      * @param id 退款单编号
      * @return 退款成功时，返回退款单编号；否则，抛出退款处理中的异常
      */
-    private Long validateRetryWaitingRefundConcurrent(Long id) {
+    @VisibleForTesting
+    Long validateRetryWaitingRefundConcurrent(Long id) {
         PayRefundDO latestRefund = refundMapper.selectLatestById(id);
         if (latestRefund != null && PayRefundStatusEnum.isSuccess(latestRefund.getStatus())) {
             return id;
@@ -344,7 +347,7 @@ public class PayRefundServiceImpl implements PayRefundService {
             // 注意：update_time 需要大于退款失败时的 update_time（至少 1 秒，兼容 datetime 秒级精度），用于区分新旧退款尝试，
             // 避免旧的查询结果（例如说，退款轮询查询到的退款失败），更新新的退款尝试，详见 notifyRefund 方法的 waitingUpdateTime 参数
             updateObj.setUpdateTime(DateUtils.max(LocalDateTime.now(), refund.getUpdateTime().plusSeconds(1)));
-            int updateCount = refundMapper.updateByIdAndStatusAndClearChannelResult(refund.getId(), refund.getStatus(),
+            int updateCount = refundMapper.updateForRetryByIdAndStatus(refund.getId(), refund.getStatus(),
                     updateObj);
             if (updateCount == 0) { // 校验状态，避免并发重新发起退款
                 throw exception(REFUND_HAS_REFUNDING);
@@ -415,7 +418,8 @@ public class PayRefundServiceImpl implements PayRefundService {
      * @param ex 通知退款结果时的业务异常
      * @return 最新的退款单
      */
-    private PayRefundDO validateRefundNotifyConcurrent(Long id, ServiceException ex) {
+    @VisibleForTesting
+    PayRefundDO validateRefundNotifyConcurrent(Long id, ServiceException ex) {
         // 1. 校验是否为状态竞争
         if (ObjectUtil.notEqual(ex.getCode(), REFUND_STATUS_IS_NOT_WAITING.getCode())) {
             throw ex;
@@ -433,10 +437,12 @@ public class PayRefundServiceImpl implements PayRefundService {
      * 校验支付订单是否可以退款
      *
      * @param reqDTO 退款申请信息
+     * @param appId 应用编号
      * @return 支付订单
      */
-    private PayOrderDO validatePayOrderCanRefund(PayRefundCreateReqDTO reqDTO, Long appId) {
-        PayOrderDO order = orderService.getOrder(appId, reqDTO.getMerchantOrderId());
+    @VisibleForTesting
+    PayOrderDO validatePayOrderCanRefund(PayRefundCreateReqDTO reqDTO, Long appId) {
+        PayOrderDO order = orderService.getOrderByAppIdAndMerchantOrderId(appId, reqDTO.getMerchantOrderId());
         if (order == null) {
             throw exception(PAY_ORDER_NOT_FOUND);
         }
@@ -460,13 +466,14 @@ public class PayRefundServiceImpl implements PayRefundService {
      * @param order 支付订单
      * @return 退款失败、需要重新发起的退款单；为 null 时，表示需要新建退款单
      */
-    private PayRefundDO validateRefundCanCreate(PayRefundCreateReqDTO reqDTO, Long appId, PayOrderDO order) {
+    @VisibleForTesting
+    PayRefundDO validateRefundCanCreate(PayRefundCreateReqDTO reqDTO, Long appId, PayOrderDO order) {
         // 是否有退款中的订单。注意：需要在锁内校验，避免并发创建退款单
-        if (refundMapper.selectCountByAppIdAndOrderId(appId, order.getId(),
+        if (refundMapper.selectCountByAppIdAndOrderIdAndStatus(appId, order.getId(),
                 PayRefundStatusEnum.WAITING.getStatus()) > 0) {
             throw exception(REFUND_HAS_REFUNDING);
         }
-        PayRefundDO refund = refundMapper.selectByAppIdAndMerchantRefundId(appId, reqDTO.getMerchantRefundId());
+        PayRefundDO refund = refundMapper.selectLatestByAppIdAndMerchantRefundId(appId, reqDTO.getMerchantRefundId());
         if (refund == null) {
             return null;
         }
@@ -486,7 +493,8 @@ public class PayRefundServiceImpl implements PayRefundService {
      * @param reqDTO 退款申请信息
      * @param order 支付订单
      */
-    private void validateRefundConsistent(PayRefundDO refund, PayRefundCreateReqDTO reqDTO, PayOrderDO order) {
+    @VisibleForTesting
+    void validateRefundConsistent(PayRefundDO refund, PayRefundCreateReqDTO reqDTO, PayOrderDO order) {
         if (ObjectUtil.notEqual(refund.getOrderId(), order.getId())) {
             throw exception(REFUND_CREATE_FAIL_ORDER_NOT_MATCH);
         }
@@ -508,7 +516,7 @@ public class PayRefundServiceImpl implements PayRefundService {
     @Override
     public void notifyRefund(Long channelId, PayRefundRespDTO notify) {
         // 校验支付渠道是否有效
-        PayChannelDO channel = channelService.validPayChannel(channelId);
+        PayChannelDO channel = channelService.validatePayChannel(channelId);
         // 更新退款订单
         TenantUtils.execute(channel.getTenantId(), () -> getSelf().notifyRefund(channel, notify));
     }
@@ -553,6 +561,12 @@ public class PayRefundServiceImpl implements PayRefundService {
         }
     }
 
+    /**
+     * 处理退款中的通知：只在渠道已受理（有渠道退款单号）时，补充渠道退款单号，不改变状态
+     *
+     * @param channel 支付渠道
+     * @param notify 通知
+     */
     private void notifyRefundWaiting(PayChannelDO channel, PayRefundRespDTO notify) {
         // 没有渠道退款单号，说明渠道未明确受理退款，无需更新。例如说：支付宝查询不到退款单时返回 WAITING
         if (StrUtil.isEmpty(notify.getChannelRefundNo())) {
@@ -584,6 +598,12 @@ public class PayRefundServiceImpl implements PayRefundService {
         log.info("[notifyRefundWaiting][退款订单({}) 更新渠道退款单号({})]", refund.getId(), notify.getChannelRefundNo());
     }
 
+    /**
+     * 处理退款成功的通知：待退款更新为退款成功，累加支付订单的退款金额，并创建退款通知任务；已成功时直接返回
+     *
+     * @param channel 支付渠道
+     * @param notify 通知
+     */
     private void notifyRefundSuccess(PayChannelDO channel, PayRefundRespDTO notify) {
         // 1.1 查询 PayRefundDO
         PayRefundDO refund = refundMapper.selectByAppIdAndNo(
@@ -618,6 +638,13 @@ public class PayRefundServiceImpl implements PayRefundService {
                 refund.getId());
     }
 
+    /**
+     * 处理退款失败的通知：待退款更新为退款失败，并创建退款通知任务；已失败时直接返回
+     *
+     * @param channel 支付渠道
+     * @param notify 通知
+     * @param waitingUpdateTime 查询（发起）退款前，待退款的退款单的更新时间，含义见 notifyRefund 方法
+     */
     private void notifyRefundFailure(PayChannelDO channel, PayRefundRespDTO notify, LocalDateTime waitingUpdateTime) {
         // 1.1 查询 PayRefundDO
         PayRefundDO refund = refundMapper.selectByAppIdAndNo(
@@ -625,8 +652,8 @@ public class PayRefundServiceImpl implements PayRefundService {
         if (refund == null) {
             throw exception(REFUND_NOT_FOUND);
         }
-        if (PayRefundStatusEnum.isFailure(refund.getStatus())) { // 如果已经是成功，直接返回，不用重复更新
-            log.info("[notifyRefundSuccess][退款订单({}) 已经是退款关闭，无需更新]", refund.getId());
+        if (PayRefundStatusEnum.isFailure(refund.getStatus())) { // 如果已经是失败，直接返回，不用重复更新
+            log.info("[notifyRefundFailure][退款订单({}) 已经是退款关闭，无需更新]", refund.getId());
             return;
         }
         if (!PayRefundStatusEnum.WAITING.getStatus().equals(refund.getStatus())) {
@@ -658,7 +685,7 @@ public class PayRefundServiceImpl implements PayRefundService {
 
     @Override
     public int syncRefund() {
-        // 1. 查询指定创建时间内的待退款订单
+        // 1. 查询全部待退款的退款单
         List<PayRefundDO> refunds = refundMapper.selectListByStatus(PayRefundStatusEnum.WAITING.getStatus());
         if (CollUtil.isEmpty(refunds)) {
             return 0;
@@ -688,7 +715,7 @@ public class PayRefundServiceImpl implements PayRefundService {
             PayRefundRespDTO respDTO = payClient.getRefund(refund.getOrderNo(), refund.getNo());
             // 1.2 回调退款结果
             // 注意：传入查询前的 updateTime，避免查询期间退款单已失败、并使用原退款单号重新发起时，旧的退款失败结果关闭新的退款尝试
-            PayChannelDO channel = channelService.validPayChannel(refund.getChannelId());
+            PayChannelDO channel = channelService.validatePayChannel(refund.getChannelId());
             TenantUtils.execute(channel.getTenantId(),
                     () -> getSelf().notifyRefund(channel, respDTO, refund.getUpdateTime()));
 

@@ -102,6 +102,7 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         PmsKnowledgeLibraryDO library = randomLibraryDO();
         libraryMapper.insert(library);
         memberMapper.insert(randomMemberDO(library.getId(), userId));
+        // mock 方法
         when(memberService.validateLibraryReadable(library.getId(), userId)).thenReturn(library);
         when(memberService.validateLibraryWritable(library.getId(), userId)).thenReturn(library);
         when(contentPermissionService.createDefaultContentPermission(library.getId(), userId)).thenReturn(randomLongId());
@@ -111,7 +112,6 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long folderId = folderService.createFolder(reqVO, userId);
-
         // 断言
         PmsKnowledgeFolderDO folder = folderMapper.selectById(folderId);
         assertEquals(library.getId(), folder.getLibraryId());
@@ -126,8 +126,10 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         PmsKnowledgeLibraryDO library = randomLibraryDO();
         libraryMapper.insert(library);
         memberMapper.insert(randomMemberDO(library.getId(), userId));
+        // mock 方法
         when(memberService.validateLibraryReadable(library.getId(), userId)).thenReturn(library);
         when(memberService.validateLibraryWritable(library.getId(), userId)).thenReturn(library);
+        // mock 数据
         PmsKnowledgeFolderDO parent = randomFolderDO(library.getId(), 0L);
         folderMapper.insert(parent);
         PmsKnowledgeFolderDO child = randomFolderDO(library.getId(), parent.getId());
@@ -148,13 +150,16 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         libraryMapper.insert(sourceLibrary);
         PmsKnowledgeLibraryDO targetLibrary = randomLibraryDO();
         libraryMapper.insert(targetLibrary);
+        // mock 方法
         when(memberService.validateLibraryReadable(sourceLibrary.getId(), userId)).thenReturn(sourceLibrary);
         when(memberService.validateLibraryReadable(targetLibrary.getId(), userId)).thenReturn(targetLibrary);
         when(memberService.validateLibraryWritable(targetLibrary.getId(), userId)).thenReturn(targetLibrary);
+        // mock 数据
         PmsKnowledgeFolderDO parent = randomFolderDO(sourceLibrary.getId(), 0L);
         folderMapper.insert(parent);
         PmsKnowledgeFolderDO child = randomFolderDO(sourceLibrary.getId(), parent.getId());
         folderMapper.insert(child);
+        // mock 方法（下级文档、内容权限复制结果）
         PmsKnowledgeDocumentDO document = randomDocumentDO(sourceLibrary.getId(), child.getId(), 0L)
                 .setId(randomLongId());
         when(documentService.getDocumentListByFolderIds(anyCollection())).thenReturn(Arrays.asList(document));
@@ -162,7 +167,7 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         clonedPermissionIdMap.put(parent.getPermissionId(), randomLongId());
         clonedPermissionIdMap.put(child.getPermissionId(), randomLongId());
         clonedPermissionIdMap.put(document.getPermissionId(), randomLongId());
-        when(contentPermissionService.cloneContentPermissions(anyCollection(), eq(targetLibrary.getId())))
+        when(contentPermissionService.cloneContentPermissionList(anyCollection(), eq(targetLibrary.getId())))
                 .thenReturn(clonedPermissionIdMap);
         // 准备参数
         PmsKnowledgeFolderMoveReqVO reqVO = new PmsKnowledgeFolderMoveReqVO().setId(parent.getId())
@@ -170,7 +175,6 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         folderService.moveFolder(reqVO, userId);
-
         // 断言
         Set<Long> folderIds = new HashSet<>(Arrays.asList(parent.getId(), child.getId()));
         Set<Long> documentIds = Collections.singleton(document.getId());
@@ -179,8 +183,8 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         verify(memberService).validateLibraryAdmin(targetLibrary.getId(), userId);
         verify(contentPermissionService).validateContentPermissionManageable(
                 parent.getPermissionId(), sourceLibrary.getId(), userId);
-        verify(favoriteService).updateFavoriteLibraryIdByEntityIds(folderIds, documentIds, targetLibrary.getId());
-        verify(viewRecordService).updateViewRecordLibraryIdByEntityIds(folderIds, documentIds,
+        verify(favoriteService).updateFavoriteListLibraryIdByEntityIds(folderIds, documentIds, targetLibrary.getId());
+        verify(viewRecordService).updateViewRecordListLibraryIdByEntityIds(folderIds, documentIds,
                 targetLibrary.getId());
     }
 
@@ -191,8 +195,10 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         PmsKnowledgeLibraryDO library = randomLibraryDO();
         libraryMapper.insert(library);
         memberMapper.insert(randomMemberDO(library.getId(), userId));
+        // mock 方法
         when(memberService.validateLibraryReadable(library.getId(), userId)).thenReturn(library);
         when(memberService.validateLibraryWritable(library.getId(), userId)).thenReturn(library);
+        // mock 数据
         PmsKnowledgeFolderDO parentFolder = randomFolderDO(library.getId(), 0L);
         folderMapper.insert(parentFolder);
         PmsKnowledgeFolderDO childFolder = randomFolderDO(library.getId(), parentFolder.getId());
@@ -201,6 +207,7 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         documentMapper.insert(parentDocument);
         PmsKnowledgeDocumentDO childDocument = randomDocumentDO(library.getId(), 0L, parentDocument.getId());
         documentMapper.insert(childDocument);
+        // mock 方法
         when(documentService.getDocumentListByFolderIds(anyCollection()))
                 .thenReturn(Arrays.asList(parentDocument, childDocument));
         doAnswer(invocation -> {
@@ -211,7 +218,6 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         folderService.deleteFolder(parentFolder.getId(), userId);
-
         // 断言
         assertEquals(-1, folderMapper.selectById(parentFolder.getId()).getStatus());
         assertEquals(-1, folderMapper.selectById(childFolder.getId()).getStatus());
@@ -219,8 +225,6 @@ public class PmsKnowledgeFolderServiceImplTest extends BaseDbUnitTest {
         assertEquals(-1, documentMapper.selectById(childDocument.getId()).getStatus());
         verify(memberService).validateLibraryReadable(library.getId(), userId);
     }
-
-    // ========== 随机对象 ==========
 
     private PmsKnowledgeLibraryDO randomLibraryDO() {
         return randomPojo(PmsKnowledgeLibraryDO.class, library -> library.setId(null).setName("测试知识库")

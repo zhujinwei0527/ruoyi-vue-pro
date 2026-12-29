@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.im.service.rtc.ImRtcCallService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,6 +32,7 @@ import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 @Tag(name = "LiveKit Webhook 回调")
 @RestController
 @RequestMapping("/im/livekit")
+@Validated
 @Slf4j
 public class ImRtcLiveKitController {
 
@@ -41,19 +43,21 @@ public class ImRtcLiveKitController {
 
     /**
      * LiveKit Webhook 回调入口
+     * <p>
+     * 接收成员加入、成员离开、房间结束等事件：成员加入时转推参与者事件，成员离开、房间结束时兜底清理通话状态
      *
      * @param request HTTP 请求；用于取 Authorization 头做签名校验
      * @param rawBody 原始 JSON body；签名校验需要原始字节
      * @return 是否处理成功；伪造 / 非法事件返回 false
      */
     @PostMapping("/webhook")
-    @Operation(summary = "LiveKit Webhook 回调；接收成员离开 / 房间结束等事件做业务态兜底清理")
+    @Operation(summary = "处理 LiveKit Webhook 回调")
     @PermitAll
     @TenantIgnore
     public CommonResult<Boolean> webhook(HttpServletRequest request, @RequestBody String rawBody) {
         // 1.1 校验签名；伪造请求直接 200 但忽略，避免给攻击者反馈
         if (!liveKitClient.verifyWebhookSignature(request.getHeader("Authorization"), rawBody)) {
-            log.warn("[webhook][签名校验失败 ip={} bodyLength={}]",
+            log.warn("[webhook][ip({}) bodyLength({}) 签名校验失败]",
                     request.getRemoteAddr(), rawBody == null ? 0 : rawBody.length());
             return success(false);
         }
@@ -64,12 +68,12 @@ public class ImRtcLiveKitController {
         }
 
         // 2. 交给 service 处理；幂等由 service 自己保证
-        log.info("[webhook][事件处理 event={} room={}]", event.getEvent(),
+        log.info("[webhook][event({}) room({}) 事件处理]", event.getEvent(),
                 event.getRoom() == null ? null : event.getRoom().getName());
         try {
             rtcCallService.handleLiveKitEvent(event);
         } catch (Exception e) {
-            log.error("[webhook][事件处理失败 event={} body={}]", event.getEvent(), rawBody, e);
+            log.error("[webhook][event({}) body({}) 事件处理失败]", event.getEvent(), rawBody, e);
         }
         return success(true);
     }

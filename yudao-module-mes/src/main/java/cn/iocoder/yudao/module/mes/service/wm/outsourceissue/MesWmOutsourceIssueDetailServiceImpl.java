@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.mes.dal.mysql.wm.outsourceissue.MesWmOutsourceIss
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseAreaService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -32,7 +33,7 @@ public class MesWmOutsourceIssueDetailServiceImpl implements MesWmOutsourceIssue
     private MesWmOutsourceIssueDetailMapper outsourceIssueDetailMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmOutsourceIssueLineService outsourceIssueLineService;
     @Resource
     private MesMdItemService itemService;
@@ -97,13 +98,21 @@ public class MesWmOutsourceIssueDetailServiceImpl implements MesWmOutsourceIssue
         outsourceIssueDetailMapper.deleteByLineId(lineId);
     }
 
-    private void validateOutsourceIssueDetailExists(Long id) {
+    /**
+     * 校验外协发料单明细存在
+     */
+    @VisibleForTesting
+    void validateOutsourceIssueDetailExists(Long id) {
         if (outsourceIssueDetailMapper.selectById(id) == null) {
             throw exception(WM_OUTSOURCE_ISSUE_DETAIL_NOT_EXISTS);
         }
     }
 
-    private void validateOutsourceIssueDetailSaveData(MesWmOutsourceIssueDetailSaveReqVO saveReqVO) {
+    /**
+     * 校验外协发料单明细的保存数据：行存在且属于该发料单，物料存在启用且与行一致，仓库、库区、库位关系正确，所选库存记录与明细一致且数量充足
+     */
+    @VisibleForTesting
+    void validateOutsourceIssueDetailSaveData(MesWmOutsourceIssueDetailSaveReqVO saveReqVO) {
         // 校验父数据（行）存在
         MesWmOutsourceIssueLineDO line = outsourceIssueLineService.getOutsourceIssueLine(saveReqVO.getLineId());
         if (line == null) {

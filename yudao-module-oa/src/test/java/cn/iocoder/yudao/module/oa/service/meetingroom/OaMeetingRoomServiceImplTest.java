@@ -37,7 +37,7 @@ import static org.mockito.Mockito.*;
 public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
 
     @Resource
-    private OaMeetingRoomService meetingRoomService;
+    private OaMeetingRoomServiceImpl meetingRoomService;
 
     @Resource
     private OaMeetingRoomMapper meetingRoomMapper;
@@ -80,7 +80,6 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         meetingRoomService.updateMeetingRoom(reqVO);
-
         // 断言
         assertEquals(reqVO.getName(), meetingRoomMapper.selectById(room.getId()).getName());
         verify(adminUserApi).validateUser(room.getManagerUserId());
@@ -94,7 +93,6 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         meetingRoomService.deleteMeetingRoom(room.getId());
-
         // 断言
         assertNull(meetingRoomMapper.selectById(room.getId()));
         verify(meetingRoomBookingService).hasActiveMeetingRoomBooking(room.getId());
@@ -110,6 +108,7 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
 
         // 调用，并断言异常
         assertServiceException(() -> meetingRoomService.deleteMeetingRoom(room.getId()), MEETING_ROOM_HAS_BOOKING);
+        // 断言
         assertNotNull(meetingRoomMapper.selectById(room.getId()));
     }
 
@@ -131,7 +130,6 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
         PageResult<OaMeetingRoomDO> firstPage = meetingRoomService.getMeetingRoomPageByBookingUserId(reqVO, 1L);
         reqVO.setPageNo(2);
         PageResult<OaMeetingRoomDO> secondPage = meetingRoomService.getMeetingRoomPageByBookingUserId(reqVO, 1L);
-
         // 断言
         assertEquals(3L, firstPage.getTotal());
         assertEquals(Arrays.asList(1025L, 1024L), convertList(firstPage.getList(), OaMeetingRoomDO::getId));
@@ -161,7 +159,6 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
         PageResult<OaMeetingRoomDO> secondPage = meetingRoomService.getMeetingRoomPageByBookingUserId(reqVO, 1L);
         reqVO.setPageNo(3);
         PageResult<OaMeetingRoomDO> emptyPage = meetingRoomService.getMeetingRoomPageByBookingUserId(reqVO, 1L);
-
         // 断言
         assertEquals(2L, firstPage.getTotal());
         assertEquals(Collections.singletonList(1025L), convertList(firstPage.getList(), OaMeetingRoomDO::getId));
@@ -170,6 +167,25 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
         assertTrue(emptyPage.getList().isEmpty());
         assertEquals(2L, emptyPage.getTotal());
         assertEquals(6L, meetingRoomService.getMeetingRoomPage(new OaMeetingRoomPageReqVO()).getTotal());
+    }
+
+    @Test
+    public void testGetMeetingRoomPageByBookingUserId_largeIdAndNull() {
+        // mock 数据：雪花编号只匹配完全相同的编号
+        Long userId = 1872345678901234567L;
+        OaMeetingRoomDO matched = randomMeetingRoomDO().setBookingScope(1).setBookingUserIds(Arrays.asList(-1L, userId));
+        meetingRoomMapper.insert(matched);
+        meetingRoomMapper.insert(randomMeetingRoomDO().setBookingScope(1)
+                .setBookingUserIds(Collections.singletonList(userId + 1)));
+        // mock 数据：指定范围的可预定人员为 NULL 时，不可预定
+        meetingRoomMapper.insert(randomMeetingRoomDO().setBookingScope(1).setBookingUserIds(null));
+
+        // 调用
+        PageResult<OaMeetingRoomDO> page = meetingRoomService.getMeetingRoomPageByBookingUserId(
+                new OaMeetingRoomPageReqVO(), userId);
+        // 断言
+        assertEquals(1L, page.getTotal());
+        assertEquals(Collections.singletonList(matched.getId()), convertList(page.getList(), OaMeetingRoomDO::getId));
     }
 
     @Test
@@ -186,13 +202,10 @@ public class OaMeetingRoomServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         PageResult<OaMeetingRoomDO> page = meetingRoomService.getMeetingRoomPageByBookingUserId(reqVO, 1L);
-
         // 断言
         assertEquals(1L, page.getTotal());
         assertEquals(Collections.singletonList(room.getId()), convertList(page.getList(), OaMeetingRoomDO::getId));
     }
-
-    // ========== 随机对象 ==========
 
     /**
      * 构造测试数据，固定业务字段的合法取值。

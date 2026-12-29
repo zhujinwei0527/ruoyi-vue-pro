@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.dv.subject.vo.MesDvSubjectSa
 import cn.iocoder.yudao.module.mes.dal.dataobject.dv.subject.MesDvSubjectDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.dv.subject.MesDvSubjectMapper;
 import cn.iocoder.yudao.module.mes.service.dv.checkplan.MesDvCheckPlanSubjectService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -35,7 +36,7 @@ public class MesDvSubjectServiceImpl implements MesDvSubjectService {
     private MesDvSubjectMapper subjectMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesDvCheckPlanSubjectService checkPlanSubjectService;
 
     @Override
@@ -87,12 +88,16 @@ public class MesDvSubjectServiceImpl implements MesDvSubjectService {
         if (subject == null) {
             throw exception(DV_SUBJECT_NOT_EXISTS);
         }
-        if (ObjUtil.notEqual(CommonStatusEnum.ENABLE.getStatus(), subject.getStatus())) {
+        if (CommonStatusEnum.isDisable(subject.getStatus())) {
             throw exception(DV_SUBJECT_IS_DISABLE);
         }
     }
 
-    private void validateSubjectCodeUnique(Long id, String code) {
+    /**
+     * 校验点检保养项目编码唯一；编码为空时不校验
+     */
+    @VisibleForTesting
+    void validateSubjectCodeUnique(Long id, String code) {
         if (code == null) {
             return;
         }

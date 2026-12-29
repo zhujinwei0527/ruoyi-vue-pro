@@ -26,7 +26,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -56,7 +63,7 @@ public class WmsItemController {
     private WmsItemSkuService itemSkuService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建商品")
+    @Operation(summary = "新增商品")
     @PreAuthorize("@ss.hasPermission('wms:item:create')")
     public CommonResult<Long> createItem(@Valid @RequestBody WmsItemSaveReqVO createReqVO) {
         return success(itemService.createItem(createReqVO));
@@ -80,7 +87,7 @@ public class WmsItemController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得商品")
+    @Operation(summary = "查询商品")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('wms:item:query')")
     public CommonResult<WmsItemRespVO> getItem(@RequestParam("id") Long id) {
@@ -89,7 +96,7 @@ public class WmsItemController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得商品分页")
+    @Operation(summary = "查询商品分页")
     @PreAuthorize("@ss.hasPermission('wms:item:query')")
     public CommonResult<PageResult<WmsItemRespVO>> getItemPage(@Valid WmsItemPageReqVO pageReqVO) {
         PageResult<WmsItemDO> pageResult = itemService.getItemPage(pageReqVO);
@@ -97,9 +104,9 @@ public class WmsItemController {
     }
 
     @GetMapping("/simple-list")
-    @Operation(summary = "获得商品精简列表")
+    @Operation(summary = "查询商品精简列表")
     @PreAuthorize("@ss.hasPermission('wms:item:query')")
-    public CommonResult<List<WmsItemRespVO>> getItemSimpleList(@Valid WmsItemListReqVO listReqVO) {
+    public CommonResult<List<WmsItemRespVO>> getSimpleItemList(@Valid WmsItemListReqVO listReqVO) {
         List<WmsItemDO> list = itemService.getItemList(listReqVO);
         return success(buildItemRespVOList(list));
     }
@@ -116,7 +123,7 @@ public class WmsItemController {
                 buildItemRespVOList(list));
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private WmsItemRespVO buildItemRespVO(WmsItemDO item) {
         if (item == null) {

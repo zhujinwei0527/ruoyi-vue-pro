@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.fms.service.config.FmsAccountSetService;
 import cn.iocoder.yudao.module.fms.service.config.FmsInitialBalanceService;
 import cn.iocoder.yudao.module.fms.service.config.FmsSubjectService;
 import cn.iocoder.yudao.module.fms.service.voucher.FmsVoucherService;
+import com.google.common.annotations.VisibleForTesting;
 import cn.iocoder.yudao.module.fms.service.config.FmsVoucherTemplateService;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.starter.annotation.LogRecord;
@@ -42,21 +43,21 @@ public class FmsAuxiliaryTypeServiceImpl implements FmsAuxiliaryTypeService {
     private FmsAuxiliaryTypeMapper auxiliaryTypeMapper;
 
     @Resource
-    @Lazy // 延迟加载，解决循环依赖的问题
+    @Lazy // 延迟，避免循环依赖报错
     private FmsAuxiliaryItemService auxiliaryItemService;
     @Resource
     private FmsAccountSetService accountSetService;
     @Resource
-    @Lazy // 延迟加载，解决循环依赖的问题
+    @Lazy // 延迟，避免循环依赖报错
     private FmsSubjectService subjectService;
     @Resource
-    @Lazy // 延迟加载，解决循环依赖的问题
+    @Lazy // 延迟，避免循环依赖报错
     private FmsVoucherService voucherService;
     @Resource
-    @Lazy // 延迟加载，解决循环依赖的问题
+    @Lazy // 延迟，避免循环依赖报错
     private FmsVoucherTemplateService voucherTemplateService;
     @Resource
-    @Lazy // 延迟加载，解决循环依赖的问题
+    @Lazy // 延迟，避免循环依赖报错
     private FmsInitialBalanceService initialBalanceService;
 
     @Override
@@ -203,7 +204,11 @@ public class FmsAuxiliaryTypeServiceImpl implements FmsAuxiliaryTypeService {
         return types;
     }
 
-    private FmsAuxiliaryTypeDO validateAuxiliaryTypeExists(Long accountSetId, Long id) {
+    /**
+     * 校验辅助核算类别存在且属于指定账套
+     */
+    @VisibleForTesting
+    FmsAuxiliaryTypeDO validateAuxiliaryTypeExists(Long accountSetId, Long id) {
         FmsAuxiliaryTypeDO auxiliaryType = auxiliaryTypeMapper.selectById(id);
         if (auxiliaryType == null || ObjUtil.notEqual(auxiliaryType.getAccountSetId(), accountSetId)) {
             throw exception(AUXILIARY_TYPE_NOT_EXISTS);
@@ -211,14 +216,22 @@ public class FmsAuxiliaryTypeServiceImpl implements FmsAuxiliaryTypeService {
         return auxiliaryType;
     }
 
-    private void validateAuxiliaryTypeNameUnique(Long id, Long accountSetId, String name) {
+    /**
+     * 校验同一账套下类别名称唯一，id 为空表示新增
+     */
+    @VisibleForTesting
+    void validateAuxiliaryTypeNameUnique(Long id, Long accountSetId, String name) {
         FmsAuxiliaryTypeDO auxiliaryType = auxiliaryTypeMapper.selectByAccountSetIdAndName(accountSetId, name);
         if (auxiliaryType != null && ObjUtil.notEqual(auxiliaryType.getId(), id)) {
             throw exception(AUXILIARY_TYPE_NAME_DUPLICATE);
         }
     }
 
-    private void validateCustomAuxiliaryType(FmsAuxiliaryTypeDO auxiliaryType) {
+    /**
+     * 校验是自定义类别，系统预置类别不允许编辑和删除
+     */
+    @VisibleForTesting
+    void validateCustomAuxiliaryType(FmsAuxiliaryTypeDO auxiliaryType) {
         if (Boolean.TRUE.equals(auxiliaryType.getSystemPreset())) {
             throw exception(AUXILIARY_TYPE_SYSTEM_NOT_EDITABLE);
         }

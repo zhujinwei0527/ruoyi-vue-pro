@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.pro.process.vo.MesProProcess
 import cn.iocoder.yudao.module.mes.dal.dataobject.pro.process.MesProProcessDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.pro.process.MesProProcessMapper;
 import cn.iocoder.yudao.module.mes.service.pro.route.MesProRouteProcessService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +39,7 @@ public class MesProProcessServiceImpl implements MesProProcessService {
     @Resource
     private MesProProcessContentService processContentService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesProRouteProcessService routeProcessService;
 
     @Override
@@ -93,38 +94,44 @@ public class MesProProcessServiceImpl implements MesProProcessService {
         if (process == null) {
             throw exception(PRO_PROCESS_NOT_EXISTS);
         }
-        if (ObjUtil.notEqual(CommonStatusEnum.ENABLE.getStatus(), process.getStatus())) {
+        if (CommonStatusEnum.isDisable(process.getStatus())) {
             throw exception(PRO_PROCESS_IS_DISABLE);
         }
     }
 
-    private void validateProcessCodeUnique(Long id, String code) {
+    /**
+     * 校验工序编码唯一
+     */
+    @VisibleForTesting
+    void validateProcessCodeUnique(Long id, String code) {
         MesProProcessDO process = processMapper.selectByCode(code);
         if (process == null) {
             return;
         }
-        if (id == null) {
-            throw exception(PRO_PROCESS_CODE_EXISTS);
-        }
-        if (!process.getId().equals(id)) {
+        if (ObjUtil.notEqual(process.getId(), id)) {
             throw exception(PRO_PROCESS_CODE_EXISTS);
         }
     }
 
-    private void validateProcessNameUnique(Long id, String name) {
+    /**
+     * 校验工序名称唯一
+     */
+    @VisibleForTesting
+    void validateProcessNameUnique(Long id, String name) {
         MesProProcessDO process = processMapper.selectByName(name);
         if (process == null) {
             return;
         }
-        if (id == null) {
-            throw exception(PRO_PROCESS_NAME_EXISTS);
-        }
-        if (!process.getId().equals(id)) {
+        if (ObjUtil.notEqual(process.getId(), id)) {
             throw exception(PRO_PROCESS_NAME_EXISTS);
         }
     }
 
-    private void validateProcessSaveData(MesProProcessSaveReqVO saveReqVO) {
+    /**
+     * 校验工序的保存数据：编码、名称唯一
+     */
+    @VisibleForTesting
+    void validateProcessSaveData(MesProProcessSaveReqVO saveReqVO) {
         // 1. 校验编码唯一
         validateProcessCodeUnique(saveReqVO.getId(), saveReqVO.getCode());
         // 2. 校验名称唯一
@@ -151,7 +158,7 @@ public class MesProProcessServiceImpl implements MesProProcessService {
 
     @Override
     public List<MesProProcessDO> getProcessListByStatus(Integer status) {
-        return processMapper.selectListByStatus(status);
+        return status == null ? processMapper.selectList() : processMapper.selectListByStatus(status);
     }
 
 }

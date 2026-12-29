@@ -15,6 +15,9 @@ import java.util.List;
 @Mapper
 public interface OaMailAccountMapper extends BaseMapperX<OaMailAccountDO> {
 
+    /**
+     * 获得指定状态的邮箱账号列表，仅查询 mail、creator 字段
+     */
     default List<OaMailAccountDO> selectListByStatus(Integer status) {
         return selectList(new LambdaQueryWrapperX<OaMailAccountDO>()
                 .select(OaMailAccountDO::getMail, OaMailAccountDO::getCreator).eq(OaMailAccountDO::getStatus, status)
@@ -32,8 +35,8 @@ public interface OaMailAccountMapper extends BaseMapperX<OaMailAccountDO> {
     }
 
     default List<OaMailAccountDO> selectListByCreatorForUpdate(String creator) {
-        return selectList(new LambdaQueryWrapperX<OaMailAccountDO>().eq(OaMailAccountDO::getCreator, creator)
-                .orderByAsc(OaMailAccountDO::getId).last("FOR UPDATE"));
+        return selectListForUpdate(new LambdaQueryWrapperX<OaMailAccountDO>().eq(OaMailAccountDO::getCreator, creator)
+                .orderByAsc(OaMailAccountDO::getId));
     }
 
     default Long selectCountByProviderId(Long providerId) {

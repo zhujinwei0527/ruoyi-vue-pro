@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.qc.template.vo.item.MesQcTem
 import cn.iocoder.yudao.module.mes.dal.dataobject.qc.template.MesQcTemplateDO;
 import cn.iocoder.yudao.module.mes.dal.dataobject.qc.template.MesQcTemplateItemDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.qc.template.MesQcTemplateItemMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -36,7 +37,7 @@ public class MesQcTemplateItemServiceImpl implements MesQcTemplateItemService {
     private MesQcTemplateItemMapper templateItemMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesQcTemplateService templateService;
 
     @Override
@@ -60,7 +61,11 @@ public class MesQcTemplateItemServiceImpl implements MesQcTemplateItemService {
         templateItemMapper.updateById(updateObj);
     }
 
-    private void validateTemplateItemSaveData(MesQcTemplateItemSaveReqVO saveReqVO) {
+    /**
+     * 校验质检方案产品关联的保存数据：更新时记录存在，方案存在，产品在同一方案下不重复
+     */
+    @VisibleForTesting
+    void validateTemplateItemSaveData(MesQcTemplateItemSaveReqVO saveReqVO) {
         if (saveReqVO.getId() != null) {
             // 校验存在
             validateTemplateItemExists(saveReqVO.getId());
@@ -79,13 +84,21 @@ public class MesQcTemplateItemServiceImpl implements MesQcTemplateItemService {
         templateItemMapper.deleteById(id);
     }
 
-    private void validateTemplateItemExists(Long id) {
+    /**
+     * 校验质检方案-产品关联存在
+     */
+    @VisibleForTesting
+    void validateTemplateItemExists(Long id) {
         if (templateItemMapper.selectById(id) == null) {
             throw exception(QC_TEMPLATE_ITEM_NOT_EXISTS);
         }
     }
 
-    private void validateTemplateItemNotDuplicate(Long id, Long templateId, Long itemId) {
+    /**
+     * 校验产品在同一质检方案下不重复
+     */
+    @VisibleForTesting
+    void validateTemplateItemNotDuplicate(Long id, Long templateId, Long itemId) {
         MesQcTemplateItemDO existing = templateItemMapper.selectByTemplateIdAndItemId(templateId, itemId);
         if (existing == null) {
             return;

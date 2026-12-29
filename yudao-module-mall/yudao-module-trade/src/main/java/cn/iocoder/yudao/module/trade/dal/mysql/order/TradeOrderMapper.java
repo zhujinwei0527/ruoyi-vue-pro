@@ -16,9 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * 交易订单 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface TradeOrderMapper extends BaseMapperX<TradeOrderDO> {
 
+    /**
+     * 按编号和当前状态更新订单
+     *
+     * @param id     订单编号
+     * @param status 当前的订单状态，作为更新条件
+     * @param update 要更新的字段
+     * @return 影响行数，0 表示订单不存在或状态已变化
+     */
     default int updateByIdAndStatus(Long id, Integer status, TradeOrderDO update) {
         return update(update, new LambdaUpdateWrapper<TradeOrderDO>()
                 .eq(TradeOrderDO::getId, id).eq(TradeOrderDO::getStatus, status));
@@ -48,9 +61,9 @@ public interface TradeOrderMapper extends BaseMapperX<TradeOrderDO> {
     // TODO @疯狂：如果用 map 返回，要不这里直接用 TradeOrderSummaryRespVO 返回？也算合理，就当  sql 查询出这么个玩意~~
     default List<Map<String, Object>> selectOrderSummaryGroupByRefundStatus(TradeOrderPageReqVO reqVO, Set<Long> userIds) {
         return selectMaps(new MPJLambdaWrapperX<TradeOrderDO>()
-                .selectAs(TradeOrderDO::getRefundStatus, TradeOrderDO::getRefundStatus)  // 售后状态
-                .selectCount(TradeOrderDO::getId, "count") // 售后状态对应的数量
-                .selectSum(TradeOrderDO::getPayPrice, "price")  // 售后状态对应的支付金额
+                .selectAs(TradeOrderDO::getRefundStatus, TradeOrderDO::getRefundStatus)  // 退款状态
+                .selectCount(TradeOrderDO::getId, "count") // 退款状态对应的数量
+                .selectSum(TradeOrderDO::getPayPrice, "price")  // 退款状态对应的支付金额
                 .likeIfPresent(TradeOrderDO::getNo, reqVO.getNo())
                 .eqIfPresent(TradeOrderDO::getUserId, reqVO.getUserId())
                 .eqIfPresent(TradeOrderDO::getDeliveryType, reqVO.getDeliveryType())
@@ -63,7 +76,8 @@ public interface TradeOrderMapper extends BaseMapperX<TradeOrderDO> {
                 .inIfPresent(TradeOrderDO::getPickUpStoreId, reqVO.getPickUpStoreIds())
                 .likeIfPresent(TradeOrderDO::getPickUpVerifyCode, reqVO.getPickUpVerifyCode())
                 .betweenIfPresent(TradeOrderDO::getCreateTime, reqVO.getCreateTime())
-                .groupBy(TradeOrderDO::getRefundStatus)); // 按售后状态分组
+                .eq(TradeOrderDO::getPayStatus, true) // 只统计已支付的订单，退款不会改变支付状态
+                .groupBy(TradeOrderDO::getRefundStatus)); // 按退款状态分组
     }
 
     default PageResult<TradeOrderDO> selectPage(AppTradeOrderPageReqVO reqVO, Long userId) {
@@ -74,17 +88,11 @@ public interface TradeOrderMapper extends BaseMapperX<TradeOrderDO> {
                 .orderByDesc(TradeOrderDO::getId)); // TODO 芋艿：未来不同的 status，不同的排序
     }
 
-    default Long selectCountByUserIdAndStatus(Long userId, Integer status, Boolean commentStatus) {
+    default Long selectCountByUserIdAndStatusAndCommentStatus(Long userId, Integer status, Boolean commentStatus) {
         return selectCount(new LambdaQueryWrapperX<TradeOrderDO>()
                 .eq(TradeOrderDO::getUserId, userId)
                 .eqIfPresent(TradeOrderDO::getStatus, status)
                 .eqIfPresent(TradeOrderDO::getCommentStatus, commentStatus));
-    }
-
-    default TradeOrderDO selectOrderByIdAndUserId(Long orderId, Long loginUserId) {
-        return selectOne(new LambdaQueryWrapperX<TradeOrderDO>()
-                .eq(TradeOrderDO::getId, orderId)
-                .eq(TradeOrderDO::getUserId, loginUserId));
     }
 
     default List<TradeOrderDO> selectListByStatusAndCreateTimeLt(Integer status, LocalDateTime createTime) {
@@ -99,11 +107,11 @@ public interface TradeOrderMapper extends BaseMapperX<TradeOrderDO> {
                 .lt(TradeOrderDO::getDeliveryTime, deliveryTime));
     }
 
-    default List<TradeOrderDO> selectListByStatusAndReceiveTimeLt(Integer status, LocalDateTime receive,
-                                                                  Boolean commentStatus) {
+    default List<TradeOrderDO> selectListByStatusAndReceiveTimeLtAndCommentStatus(Integer status, LocalDateTime receiveTime,
+                                                                                  Boolean commentStatus) {
         return selectList(new LambdaUpdateWrapper<TradeOrderDO>()
                 .eq(TradeOrderDO::getStatus, status)
-                .lt(TradeOrderDO::getReceiveTime, receive)
+                .lt(TradeOrderDO::getReceiveTime, receiveTime)
                 .eq(TradeOrderDO::getCommentStatus, commentStatus));
     }
 
@@ -125,7 +133,7 @@ public interface TradeOrderMapper extends BaseMapperX<TradeOrderDO> {
         return selectList(queryWrapperX);
     }
 
-    default TradeOrderDO selectOneByPickUpVerifyCode(String pickUpVerifyCode) {
+    default TradeOrderDO selectByPickUpVerifyCode(String pickUpVerifyCode) {
         return selectOne(TradeOrderDO::getPickUpVerifyCode, pickUpVerifyCode);
     }
 

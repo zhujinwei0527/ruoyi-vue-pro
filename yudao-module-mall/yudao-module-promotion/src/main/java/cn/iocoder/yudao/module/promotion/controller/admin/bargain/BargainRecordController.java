@@ -46,10 +46,10 @@ public class BargainRecordController {
     private MemberUserApi memberUserApi;
 
     @GetMapping("/page")
-    @Operation(summary = "获得砍价记录分页")
+    @Operation(summary = "查询砍价记录分页")
     @PreAuthorize("@ss.hasPermission('promotion:bargain-record:query')")
-    public CommonResult<PageResult<BargainRecordPageItemRespVO>> getBargainRecordPage(@Valid BargainRecordPageReqVO pageVO) {
-        PageResult<BargainRecordDO> pageResult = bargainRecordService.getBargainRecordPage(pageVO);
+    public CommonResult<PageResult<BargainRecordPageItemRespVO>> getBargainRecordPage(@Valid BargainRecordPageReqVO pageReqVO) {
+        PageResult<BargainRecordDO> pageResult = bargainRecordService.getBargainRecordPage(pageReqVO);
         if (CollUtil.isEmpty(pageResult.getList())) {
             return success(PageResult.empty(pageResult.getTotal()));
         }
@@ -59,7 +59,7 @@ public class BargainRecordController {
                 convertSet(pageResult.getList(), BargainRecordDO::getUserId));
         List<BargainActivityDO> activityList = bargainActivityService.getBargainActivityList(
                 convertSet(pageResult.getList(), BargainRecordDO::getActivityId));
-        Map<Long, Integer> helpCountMap = bargainHelpService.getBargainHelpUserCountMapByRecord(
+        Map<Long, Integer> helpCountMap = bargainHelpService.getBargainHelpUserCountMapByRecordIds(
                 convertSet(pageResult.getList(), BargainRecordDO::getId));
         return success(BargainRecordConvert.INSTANCE.convertPage(pageResult, helpCountMap, activityList, userMap));
     }

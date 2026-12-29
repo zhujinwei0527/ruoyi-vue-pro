@@ -3,7 +3,6 @@ package cn.iocoder.yudao.module.mp.service.message;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
-import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
 import cn.iocoder.yudao.module.mp.controller.admin.message.vo.template.MpMessageTemplateListReqVO;
 import cn.iocoder.yudao.module.mp.controller.admin.message.vo.template.MpMessageTemplateSendReqVO;
 import cn.iocoder.yudao.module.mp.dal.dataobject.account.MpAccountDO;
@@ -13,6 +12,7 @@ import cn.iocoder.yudao.module.mp.dal.mysql.message.MpMessageTemplateMapper;
 import cn.iocoder.yudao.module.mp.framework.mp.core.MpServiceFactory;
 import cn.iocoder.yudao.module.mp.service.account.MpAccountService;
 import cn.iocoder.yudao.module.mp.service.user.MpUserService;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import me.chanjar.weixin.common.error.WxErrorException;
 import me.chanjar.weixin.mp.bean.template.WxMpTemplate;
@@ -44,24 +44,23 @@ import static cn.iocoder.yudao.module.mp.enums.ErrorCodeConstants.*;
 public class MpMessageTemplateServiceImpl implements MpMessageTemplateService {
 
     @Resource
-    @Lazy // 延迟加载，为了解决延迟加载
-    private MpServiceFactory mpServiceFactory;
-
-    @Resource
-    private MpMessageTemplateMapper messageTemplateMapper;
+    private MpMessageTemplateMapper mpMessageTemplateMapper;
 
     @Resource
     private MpAccountService mpAccountService;
-
     @Resource
     private MpUserService mpUserService;
+
+    @Resource
+    @Lazy // 延迟加载，解决循环依赖的问题
+    private MpServiceFactory mpServiceFactory;
 
     @Override
     public void deleteMessageTemplate(Long id) {
         // 校验存在
-        MpMessageTemplateDO template = validateMsgTemplateExists(id);
+        MpMessageTemplateDO template = validateMessageTemplateExists(id);
 
-        // 第一步，删除模板到公众号平台
+        // 第一步，从公众号平台删除模板
         try {
             mpServiceFactory.getRequiredMpService(template.getAppId())
                     .getTemplateMsgService().delPrivateTemplate(template.getTemplateId());
@@ -69,12 +68,19 @@ public class MpMessageTemplateServiceImpl implements MpMessageTemplateService {
             throw exception(MESSAGE_TEMPLATE_DELETE_FAIL, e.getError().getErrorMsg());
         }
 
-        // 第二步，删除模板到数据库
-        messageTemplateMapper.deleteById(id);
+        // 第二步，从数据库删除模板
+        mpMessageTemplateMapper.deleteById(id);
     }
 
-    private MpMessageTemplateDO validateMsgTemplateExists(Long id) {
-        MpMessageTemplateDO template = messageTemplateMapper.selectById(id);
+    /**
+     * 校验模版消息存在
+     *
+     * @param id 编号
+     * @return 模版消息
+     */
+    @VisibleForTesting
+    MpMessageTemplateDO validateMessageTemplateExists(Long id) {
+        MpMessageTemplateDO template = mpMessageTemplateMapper.selectById(id);
         if (template == null) {
             throw exception(MESSAGE_TEMPLATE_NOT_EXISTS);
         }
@@ -83,12 +89,12 @@ public class MpMessageTemplateServiceImpl implements MpMessageTemplateService {
 
     @Override
     public MpMessageTemplateDO getMessageTemplate(Long id) {
-        return messageTemplateMapper.selectById(id);
+        return mpMessageTemplateMapper.selectById(id);
     }
 
     @Override
     public List<MpMessageTemplateDO> getMessageTemplateList(MpMessageTemplateListReqVO listReqVO) {
-        return messageTemplateMapper.selectList(listReqVO);
+        return mpMessageTemplateMapper.selectList(listReqVO);
     }
 
     @Override
@@ -106,10 +112,9 @@ public class MpMessageTemplateServiceImpl implements MpMessageTemplateService {
         }
 
         // 第二步，合并更新回自己的数据库
-        Map<String, MpMessageTemplateDO> templateMap = convertMap(
-                messageTemplateMapper.selectList(new LambdaQueryWrapperX<MpMessageTemplateDO>()
-                        .eq(MpMessageTemplateDO::getAppId, account.getAppId())),
-                MpMessageTemplateDO::getTemplateId);
+        List<MpMessageTemplateDO> templates = mpMessageTemplateMapper.selectList(
+                MpMessageTemplateDO::getAppId, account.getAppId());
+        Map<String, MpMessageTemplateDO> templateMap = convertMap(templates, MpMessageTemplateDO::getTemplateId);
         wxTemplates.forEach(wxTemplate -> {
             MpMessageTemplateDO template = templateMap.remove(wxTemplate.getTemplateId());
             // 情况一，不存在，新增
@@ -118,25 +123,25 @@ public class MpMessageTemplateServiceImpl implements MpMessageTemplateService {
                         .setTemplateId(wxTemplate.getTemplateId()).setTitle(wxTemplate.getTitle())
                         .setContent(wxTemplate.getContent()).setExample(wxTemplate.getExample())
                         .setPrimaryIndustry(wxTemplate.getPrimaryIndustry()).setDeputyIndustry(wxTemplate.getDeputyIndustry());
-                messageTemplateMapper.insert(template);
+                mpMessageTemplateMapper.insert(template);
                 return;
             }
             // 情况二，存在，则更新
-            messageTemplateMapper.updateById(new MpMessageTemplateDO().setId(template.getId())
+            mpMessageTemplateMapper.updateById(new MpMessageTemplateDO().setId(template.getId())
                     .setTitle(wxTemplate.getTitle()).setContent(wxTemplate.getContent()).setExample(wxTemplate.getExample())
                     .setPrimaryIndustry(wxTemplate.getPrimaryIndustry()).setDeputyIndustry(wxTemplate.getDeputyIndustry()));
         });
         // 情况三，部分模板已经不存在了，删除
         if (CollUtil.isNotEmpty(templateMap)) {
-            messageTemplateMapper.deleteByIds(convertList(templateMap.values(), MpMessageTemplateDO::getId));
+            mpMessageTemplateMapper.deleteByIds(convertList(templateMap.values(), MpMessageTemplateDO::getId));
         }
     }
 
     @Override
-    public void sendMessageTempalte(MpMessageTemplateSendReqVO sendReqVO) {
+    public void sendMessageTemplate(MpMessageTemplateSendReqVO sendReqVO) {
         // 获得关联信息
         MpUserDO user = mpUserService.getRequiredUser(sendReqVO.getUserId());
-        MpMessageTemplateDO template = validateMsgTemplateExists(sendReqVO.getId());
+        MpMessageTemplateDO template = validateMessageTemplateExists(sendReqVO.getId());
 
         // 发送模版消息
         WxMpTemplateMessage templateMessage = buildTemplateMessage(template, user, sendReqVO);
@@ -150,11 +155,19 @@ public class MpMessageTemplateServiceImpl implements MpMessageTemplateService {
         // 不用记录 MpMessageDO 记录，因为，微信会主动推送，可见文档 https://developers.weixin.qq.com/doc/service/guide/product/template_message/Template_Message_Interface.html
     }
 
-    private WxMpTemplateMessage buildTemplateMessage(MpMessageTemplateDO msgTemplateDO, MpUserDO user,
+    /**
+     * 构建发送给公众号平台的模版消息
+     *
+     * @param template 模版消息
+     * @param user 接收的粉丝
+     * @param sendReqVO 发送请求，包含跳转链接、小程序跳转和模板数据
+     * @return 模版消息
+     */
+    private WxMpTemplateMessage buildTemplateMessage(MpMessageTemplateDO template, MpUserDO user,
                                                      MpMessageTemplateSendReqVO sendReqVO) {
         List<WxMpTemplateData> data = new ArrayList<>();
         WxMpTemplateMessage.WxMpTemplateMessageBuilder builder = WxMpTemplateMessage.builder()
-                .templateId(msgTemplateDO.getTemplateId())
+                .templateId(template.getTemplateId())
                 .data(data)
                 .toUser(user.getOpenid());
         // 设置跳转链接

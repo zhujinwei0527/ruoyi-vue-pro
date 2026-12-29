@@ -1,11 +1,12 @@
 package cn.iocoder.yudao.module.pms.service.pm.project;
 
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.pms.controller.admin.pm.project.vo.announcement.PmsProjectAnnouncementSaveReqVO;
 import cn.iocoder.yudao.module.pms.dal.dataobject.pm.project.PmsProjectAnnouncementDO;
 import cn.iocoder.yudao.module.pms.dal.mysql.pm.project.PmsProjectAnnouncementMapper;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -45,7 +46,7 @@ public class PmsProjectAnnouncementServiceImpl implements PmsProjectAnnouncement
         // 1.1 校验公告存在
         PmsProjectAnnouncementDO announcement = validateAnnouncementExists(saveReqVO.getId());
         // 1.2 校验公告属于请求项目
-        if (ObjectUtil.notEqual(announcement.getProjectId(), saveReqVO.getProjectId())) {
+        if (ObjUtil.notEqual(announcement.getProjectId(), saveReqVO.getProjectId())) {
             throw exception(PROJECT_ANNOUNCEMENT_NOT_EXISTS);
         }
         // 1.3 校验项目编辑权限
@@ -86,7 +87,7 @@ public class PmsProjectAnnouncementServiceImpl implements PmsProjectAnnouncement
 
     @Override
     public void deleteProjectAnnouncementListByProjectId(Long projectId) {
-        announcementMapper.deleteByProjectId(projectId);
+        announcementMapper.deleteListByProjectId(projectId);
     }
 
     /**
@@ -95,7 +96,8 @@ public class PmsProjectAnnouncementServiceImpl implements PmsProjectAnnouncement
      * @param id 公告编号
      * @return 项目公告
      */
-    private PmsProjectAnnouncementDO validateAnnouncementExists(Long id) {
+    @VisibleForTesting
+    PmsProjectAnnouncementDO validateAnnouncementExists(Long id) {
         PmsProjectAnnouncementDO announcement = announcementMapper.selectById(id);
         if (announcement == null) {
             throw exception(PROJECT_ANNOUNCEMENT_NOT_EXISTS);

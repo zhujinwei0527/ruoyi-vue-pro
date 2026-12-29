@@ -6,7 +6,10 @@ import cn.iocoder.yudao.module.crm.enums.performance.CrmPerformanceConfigObjectT
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
@@ -18,8 +21,6 @@ import java.math.BigDecimal;
 @TableName("crm_performance_config")
 @KeySequence("crm_performance_config_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

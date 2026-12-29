@@ -30,7 +30,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -67,7 +74,7 @@ public class WmsMovementOrderController {
     private AdminUserApi adminUserApi;
 
     @PostMapping("/create")
-    @Operation(summary = "创建移库单")
+    @Operation(summary = "新增移库单")
     @PreAuthorize("@ss.hasPermission('wms:movement-order:create')")
     public CommonResult<Long> createMovementOrder(@Valid @RequestBody WmsMovementOrderSaveReqVO createReqVO) {
         return success(movementOrderService.createMovementOrder(createReqVO));
@@ -91,7 +98,7 @@ public class WmsMovementOrderController {
     }
 
     @PutMapping("/complete")
-    @Operation(summary = "完成移库")
+    @Operation(summary = "完成移库单")
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('wms:movement-order:complete')")
     public CommonResult<Boolean> completeMovementOrder(@RequestParam("id") Long id) {
@@ -109,7 +116,7 @@ public class WmsMovementOrderController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得移库单")
+    @Operation(summary = "查询移库单")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('wms:movement-order:query')")
     public CommonResult<WmsMovementOrderRespVO> getMovementOrder(@RequestParam("id") Long id) {
@@ -118,7 +125,7 @@ public class WmsMovementOrderController {
             return success(null);
         }
         // 获得移库单的明细列表
-        List<WmsMovementOrderDetailDO> detailList = movementOrderDetailService.getMovementOrderDetailList(id);
+        List<WmsMovementOrderDetailDO> detailList = movementOrderDetailService.getMovementOrderDetailListByOrderId(id);
         // 拼接结果返回
         WmsMovementOrderRespVO respVO = buildMovementOrderRespVO(order)
                 .setDetails(buildMovementOrderDetailRespVOList(detailList));
@@ -126,7 +133,7 @@ public class WmsMovementOrderController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得移库单分页")
+    @Operation(summary = "查询移库单分页")
     @PreAuthorize("@ss.hasPermission('wms:movement-order:query')")
     public CommonResult<PageResult<WmsMovementOrderRespVO>> getMovementOrderPage(
             @Valid WmsMovementOrderPageReqVO pageReqVO) {
@@ -146,7 +153,7 @@ public class WmsMovementOrderController {
                 buildMovementOrderRespVOList(list));
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private WmsMovementOrderRespVO buildMovementOrderRespVO(WmsMovementOrderDO order) {
         if (order == null) {

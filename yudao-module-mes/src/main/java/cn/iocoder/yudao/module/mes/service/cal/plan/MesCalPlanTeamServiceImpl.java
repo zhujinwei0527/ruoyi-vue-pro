@@ -5,6 +5,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.cal.plan.vo.team.MesCalPlanT
 import cn.iocoder.yudao.module.mes.dal.dataobject.cal.plan.MesCalPlanTeamDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.cal.plan.MesCalPlanTeamMapper;
 import cn.iocoder.yudao.module.mes.service.cal.team.MesCalTeamService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -28,10 +29,10 @@ public class MesCalPlanTeamServiceImpl implements MesCalPlanTeamService {
     private MesCalPlanTeamMapper planTeamMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanService planService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalTeamService teamService;
 
     @Override
@@ -59,7 +60,11 @@ public class MesCalPlanTeamServiceImpl implements MesCalPlanTeamService {
         planTeamMapper.deleteById(id);
     }
 
-    private MesCalPlanTeamDO validatePlanTeamExists(Long id) {
+    /**
+     * 校验计划班组关联存在
+     */
+    @VisibleForTesting
+    MesCalPlanTeamDO validatePlanTeamExists(Long id) {
         MesCalPlanTeamDO planTeam = planTeamMapper.selectById(id);
         if (planTeam == null) {
             throw exception(CAL_PLAN_TEAM_NOT_EXISTS);
@@ -67,7 +72,11 @@ public class MesCalPlanTeamServiceImpl implements MesCalPlanTeamService {
         return planTeam;
     }
 
-    private void validatePlanTeamDuplicate(Long planId, Long teamId) {
+    /**
+     * 校验班组没有重复加入同一个排班计划
+     */
+    @VisibleForTesting
+    void validatePlanTeamDuplicate(Long planId, Long teamId) {
         MesCalPlanTeamDO planTeam = planTeamMapper.selectByPlanIdAndTeamId(planId, teamId);
         if (planTeam != null) {
             throw exception(CAL_PLAN_TEAM_DUPLICATE);
@@ -85,7 +94,7 @@ public class MesCalPlanTeamServiceImpl implements MesCalPlanTeamService {
     }
 
     @Override
-    public void deleteByPlanId(Long planId) {
+    public void deletePlanTeamByPlanId(Long planId) {
         planTeamMapper.deleteByPlanId(planId);
     }
 

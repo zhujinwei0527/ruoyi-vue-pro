@@ -7,6 +7,7 @@ import cn.iocoder.yudao.framework.test.core.ut.BaseMockitoUnitTest;
 import cn.iocoder.yudao.module.im.controller.admin.friend.vo.ImFriendUpdateReqVO;
 import cn.iocoder.yudao.module.im.dal.dataobject.friend.ImFriendDO;
 import cn.iocoder.yudao.module.im.dal.mysql.friend.ImFriendMapper;
+import cn.iocoder.yudao.module.im.enums.ImContentTypeEnum;
 import cn.iocoder.yudao.module.im.service.message.ImPrivateMessageService;
 import cn.iocoder.yudao.module.im.service.message.dto.ImPrivateMessageSendDTO;
 import cn.iocoder.yudao.module.im.service.websocket.ImWebSocketService;
@@ -47,8 +48,6 @@ public class ImFriendServiceImplTest extends BaseMockitoUnitTest {
     @Mock
     private ImPrivateMessageService privateMessageService;
 
-    // ========== updateFriend ==========
-
     @Test
     public void testUpdateFriend_success() {
         // 准备
@@ -61,7 +60,6 @@ public class ImFriendServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         friendService.updateFriend(1L, reqVO);
-
         // 断言：更新了 silent 字段
         ArgumentCaptor<ImFriendDO> captor = ArgumentCaptor.forClass(ImFriendDO.class);
         verify(imFriendMapper).updateById(captor.capture());
@@ -115,7 +113,6 @@ public class ImFriendServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         friendService.updateFriend(1L, reqVO);
-
         // 断言：updateById 收到 displayName 但没有 silent（MyBatis-Plus 靠 NOT_NULL 跳过）
         ArgumentCaptor<ImFriendDO> captor = ArgumentCaptor.forClass(ImFriendDO.class);
         verify(imFriendMapper).updateById(captor.capture());
@@ -134,44 +131,39 @@ public class ImFriendServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         friendService.updateFriend(1L, reqVO);
-
         // 断言：没查记录、没触发 SQL 更新 / 没发 WebSocket 推送
         verify(imFriendMapper, never()).selectByUserIdAndFriendUserId(anyLong(), anyLong());
         verify(imFriendMapper, never()).updateById(any(ImFriendDO.class));
         verify(imWebSocketService, never()).sendNotificationAsync(any(Long.class), anyInt(), anyInt(), any());
     }
 
-    // ========== 建立好友 ==========
-
     @Test
     public void testAddFriend0_existingEnabledSkip() {
-        // 准备：已存在且启用
+        // mock 方法（已存在且启用）
         ImFriendDO exists = ImFriendDO.builder().id(10L).userId(1L).friendUserId(2L)
                 .status(CommonStatusEnum.ENABLE.getStatus()).silent(true).pinned(true).blocked(true).build();
         when(imFriendMapper.selectByUserIdAndFriendUserId(1L, 2L)).thenReturn(exists);
 
         // 调用
         friendService.addFriend0(1L, 2L, null, null);
-
         // 断言：不插入也不更新
         verify(imFriendMapper, never()).insert(any(ImFriendDO.class));
         verify(imFriendMapper, never()).updateById(any(ImFriendDO.class));
-        verify(imFriendMapper, never()).updateReAddFields(anyLong(), anyInt(), any(LocalDateTime.class),
+        verify(imFriendMapper, never()).updateForReAddById(anyLong(), anyInt(), any(LocalDateTime.class),
                 any(LocalDateTime.class), anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
     }
 
     @Test
     public void testAddFriend0_existingDisabledRecovers() {
-        // 准备：已存在且 DISABLE，应当恢复状态
+        // mock 方法（已存在且 DISABLE，应当恢复状态）
         ImFriendDO exists = ImFriendDO.builder().id(10L).userId(1L).friendUserId(2L)
                 .status(CommonStatusEnum.DISABLE.getStatus()).build();
         when(imFriendMapper.selectByUserIdAndFriendUserId(1L, 2L)).thenReturn(exists);
 
         // 调用
         friendService.addFriend0(1L, 2L, null, null);
-
         // 断言：恢复 ENABLE，并清空 deleteTime
-        verify(imFriendMapper).updateReAddFields(eq(10L), eq(CommonStatusEnum.ENABLE.getStatus()),
+        verify(imFriendMapper).updateForReAddById(eq(10L), eq(CommonStatusEnum.ENABLE.getStatus()),
                 any(LocalDateTime.class), any(LocalDateTime.class), eq(false), eq(false), eq(false), isNull(), isNull());
         verify(imFriendMapper, never()).insert(any(ImFriendDO.class));
     }
@@ -187,8 +179,6 @@ public class ImFriendServiceImplTest extends BaseMockitoUnitTest {
         assertThrows(DuplicateKeyException.class, () -> friendService.addFriend0(1L, 2L, null, null));
         verify(imFriendMapper).insert(any(ImFriendDO.class));
     }
-
-    // ========== deleteFriend ==========
 
     @Test
     public void testDeleteFriend0_alreadyDisabled() {
@@ -244,7 +234,25 @@ public class ImFriendServiceImplTest extends BaseMockitoUnitTest {
         verify(privateMessageService).sendPrivateMessage(eq(1L), any(ImPrivateMessageSendDTO.class));
     }
 
-    // ========== 其它读方法 ==========
+    @Test
+    public void testSilentReAddFriend_sendNonPersistentNotification() {
+        // mock 方法（我侧是已删除的好友记录）
+        ImFriendDO exists = ImFriendDO.builder().id(10L).userId(1L).friendUserId(2L)
+                .status(CommonStatusEnum.DISABLE.getStatus()).build();
+        when(imFriendMapper.selectByUserIdAndFriendUserId(1L, 2L)).thenReturn(exists);
+
+        // 调用
+        friendService.silentReAddFriend(1L, 2L, "老张", 1);
+        // 断言：只恢复我侧的记录
+        verify(imFriendMapper).updateForReAddById(eq(10L), eq(CommonStatusEnum.ENABLE.getStatus()),
+                any(LocalDateTime.class), any(LocalDateTime.class), eq(false), eq(false), eq(false), eq("老张"), eq(1));
+        // 断言：好友新增通知不入库，对方不感知
+        ArgumentCaptor<ImPrivateMessageSendDTO> captor = ArgumentCaptor.forClass(ImPrivateMessageSendDTO.class);
+        verify(privateMessageService).sendPrivateMessage(eq(1L), captor.capture());
+        assertEquals(2L, captor.getValue().getReceiverId());
+        assertEquals(ImContentTypeEnum.FRIEND_ADD.getType(), captor.getValue().getType());
+        assertFalse(captor.getValue().getPersistent());
+    }
 
     @Test
     public void testGetFriendList() {

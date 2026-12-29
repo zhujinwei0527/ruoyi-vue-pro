@@ -7,7 +7,10 @@ import cn.iocoder.yudao.module.wms.dal.dataobject.md.warehouse.WmsWarehouseDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,8 +23,6 @@ import java.time.LocalDateTime;
 @TableName("wms_check_order_detail")
 @KeySequence("wms_check_order_detail_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,6 +33,7 @@ public class WmsCheckOrderDetailDO extends BaseDO {
      */
     @TableId
     private Long id;
+
     // ========= 单据商品字段 =========
 
     /**

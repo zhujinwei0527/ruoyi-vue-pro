@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.member.service.point;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
@@ -14,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
@@ -24,7 +24,6 @@ import java.util.Set;
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
 import static cn.iocoder.yudao.module.member.enums.ErrorCodeConstants.USER_POINT_NOT_ENOUGH;
-
 
 /**
  * 积分记录 Service 实现类
@@ -49,7 +48,7 @@ public class MemberPointRecordServiceImpl implements MemberPointRecordService {
         if (StringUtils.isNotBlank(pageReqVO.getNickname())) {
             List<MemberUserDO> users = memberUserService.getUserListByNickname(pageReqVO.getNickname());
             // 如果查询用户结果为空直接返回无需继续查询
-            if (CollectionUtils.isEmpty(users)) {
+            if (CollUtil.isEmpty(users)) {
                 return PageResult.empty();
             }
             userIds = convertSet(users, MemberUserDO::getId);
@@ -74,7 +73,12 @@ public class MemberPointRecordServiceImpl implements MemberPointRecordService {
         Integer userPoint = ObjectUtil.defaultIfNull(user.getPoint(), 0);
         int totalPoint = userPoint + point; // 用户变动后的积分
         if (totalPoint < 0) {
-            log.error("[createPointRecord][userId({}) point({}) bizType({}) bizId({}) {}]", userId, point, bizType, bizId,
+            // 特殊：下单抵扣积分时，积分不足需抛出异常，使订单一起回滚。否则并发下单时，后一笔未扣积分却下单成功
+            // 其它业务（例如说取消订单时，扣除已赠送的积分）保持原逻辑：积分不足时，打印日志后跳过
+            if (bizType == MemberPointBizTypeEnum.ORDER_USE) {
+                throw exception(USER_POINT_NOT_ENOUGH);
+            }
+            log.error("[createPointRecord][userId({}) point({}) bizType({}) bizId({}) 错误码({})]", userId, point, bizType, bizId,
                     USER_POINT_NOT_ENOUGH);
             return;
         }
@@ -84,6 +88,7 @@ public class MemberPointRecordServiceImpl implements MemberPointRecordService {
         if (!success) {
             throw exception(USER_POINT_NOT_ENOUGH);
         }
+        totalPoint = memberUserService.getUser(userId).getPoint(); // 重新读取变动后的积分，避免并发时使用旧积分
 
         // 3. 增加积分记录
         MemberPointRecordDO record = new MemberPointRecordDO()

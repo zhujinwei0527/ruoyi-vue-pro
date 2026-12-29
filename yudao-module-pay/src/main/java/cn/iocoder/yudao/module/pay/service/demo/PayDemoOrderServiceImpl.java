@@ -17,8 +17,10 @@ import cn.iocoder.yudao.module.pay.dal.dataobject.demo.PayDemoOrderDO;
 import cn.iocoder.yudao.module.pay.dal.mysql.demo.PayDemoOrderMapper;
 import cn.iocoder.yudao.module.pay.enums.order.PayOrderStatusEnum;
 import cn.iocoder.yudao.module.pay.enums.refund.PayRefundStatusEnum;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
@@ -60,12 +62,12 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
     private final Map<Long, Object[]> spuNames = new HashMap<>();
 
     @Resource
+    private PayDemoOrderMapper payDemoOrderMapper;
+
+    @Resource
     private PayOrderApi payOrderApi;
     @Resource
     private PayRefundApi payRefundApi;
-
-    @Resource
-    private PayDemoOrderMapper payDemoOrderMapper;
 
     public PayDemoOrderServiceImpl() {
         spuNames.put(1L, new Object[]{"华为手机", 1});
@@ -76,6 +78,7 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Long createDemoOrder(Long userId, PayDemoOrderCreateReqVO createReqVO) {
         // 1.1 获得商品
         Object[] spu = spuNames.get(createReqVO.getSpuId());
@@ -131,12 +134,17 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
                     order, payOrderId);
             throw exception(DEMO_ORDER_UPDATE_PAID_FAIL_PAY_ORDER_ID_ERROR);
         }
+        // 1.3 校验支付单号，与订单绑定的支付单号一致。避免其它支付应用中，相同商户订单编号、金额的支付单被用于串单
+        if (ObjectUtil.notEqual(order.getPayOrderId(), payOrderId)) {
+            log.error("[updateDemoOrderPaid][order({}) 支付单不匹配({})，请进行处理！]", order, payOrderId);
+            throw exception(DEMO_ORDER_UPDATE_PAID_FAIL_PAY_ORDER_ID_ERROR);
+        }
 
         // 2. 校验支付订单的合法性
         PayOrderRespDTO payOrder = validatePayOrderPaid(order, payOrderId);
 
         // 3. 更新 PayDemoOrderDO 状态为已支付
-        int updateCount = payDemoOrderMapper.updateByIdAndPayed(id, false,
+        int updateCount = payDemoOrderMapper.updateByIdAndPayStatus(id, false,
                 new PayDemoOrderDO().setPayStatus(true).setPayTime(LocalDateTime.now())
                         .setPayChannelCode(payOrder.getChannelCode()));
         if (updateCount == 0) {
@@ -151,7 +159,8 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
      * @param payOrderId 支付订单编号
      * @return 支付订单
      */
-    private PayOrderRespDTO validatePayOrderPaid(PayDemoOrderDO order, Long payOrderId) {
+    @VisibleForTesting
+    PayOrderRespDTO validatePayOrderPaid(PayDemoOrderDO order, Long payOrderId) {
         // 1. 校验支付单是否存在
         PayOrderRespDTO payOrder = payOrderApi.getOrder(payOrderId);
         if (payOrder == null) {
@@ -160,19 +169,19 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
         }
         // 2.1 校验支付单已支付
         if (!PayOrderStatusEnum.isSuccess(payOrder.getStatus())) {
-            log.error("[validatePayOrderPaid][order({}) payOrder({}) 未支付，请进行处理！payOrder 数据是：{}]",
+            log.error("[validatePayOrderPaid][order({}) payOrder({}) 未支付，请进行处理！payOrder 数据({})]",
                     order.getId(), payOrderId, toJsonString(payOrder));
             throw exception(DEMO_ORDER_UPDATE_PAID_FAIL_PAY_ORDER_STATUS_NOT_SUCCESS);
         }
-        // 2.1 校验支付金额一致
+        // 2.2 校验支付金额一致
         if (notEqual(payOrder.getPrice(), order.getPrice())) {
-            log.error("[validatePayOrderPaid][order({}) payOrder({}) 支付金额不匹配，请进行处理！order 数据是：{}，payOrder 数据是：{}]",
+            log.error("[validatePayOrderPaid][order({}) payOrder({}) 支付金额不匹配，请进行处理！order 数据({}) payOrder 数据({})]",
                     order.getId(), payOrderId, toJsonString(order), toJsonString(payOrder));
             throw exception(DEMO_ORDER_UPDATE_PAID_FAIL_PAY_PRICE_NOT_MATCH);
         }
-        // 2.2 校验支付订单匹配（二次）
+        // 2.3 校验支付订单匹配（二次）
         if (notEqual(payOrder.getMerchantOrderId(), order.getId().toString())) {
-            log.error("[validatePayOrderPaid][order({}) 支付单不匹配({})，请进行处理！payOrder 数据是：{}]",
+            log.error("[validatePayOrderPaid][order({}) 支付单不匹配({})，请进行处理！payOrder 数据({})]",
                     order.getId(), payOrderId, toJsonString(payOrder));
             throw exception(DEMO_ORDER_UPDATE_PAID_FAIL_PAY_ORDER_ID_ERROR);
         }
@@ -200,7 +209,14 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
                 .setPayRefundId(payRefundId).setRefundPrice(order.getPrice()));
     }
 
-    private PayDemoOrderDO validateDemoOrderCanRefund(Long id) {
+    /**
+     * 校验示例订单可以发起退款：存在、已支付，并且没有发起过退款
+     *
+     * @param id 示例订单编号
+     * @return 示例订单
+     */
+    @VisibleForTesting
+    PayDemoOrderDO validateDemoOrderCanRefund(Long id) {
         // 校验订单是否存在
         PayDemoOrderDO order = payDemoOrderMapper.selectById(id);
         if (order == null) {
@@ -221,12 +237,21 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
     public void updateDemoOrderRefunded(Long id, String refundId, Long payRefundId) {
         // 1. 校验并获得退款订单（可退款）
         PayRefundRespDTO payRefund = validateDemoOrderCanRefunded(id, refundId, payRefundId);
-        // 2.2 更新退款单到 demo 订单
+        // 2. 更新退款时间到 demo 订单
         payDemoOrderMapper.updateById(new PayDemoOrderDO().setId(id)
                 .setRefundTime(payRefund.getSuccessTime()));
     }
 
-    private PayRefundRespDTO validateDemoOrderCanRefunded(Long id, String refundId, Long payRefundId) {
+    /**
+     * 校验示例订单可以更新为已退款：退款单与订单绑定的一致、已退款成功，并且退款金额、商户退款单号匹配
+     *
+     * @param id 示例订单编号
+     * @param refundId 商户退款单号
+     * @param payRefundId 退款单编号
+     * @return 退款单
+     */
+    @VisibleForTesting
+    PayRefundRespDTO validateDemoOrderCanRefunded(Long id, String refundId, Long payRefundId) {
         // 1.1 校验示例订单
         // 一般来说，这里应该用 refundId 来查询退款单，然后再校验订单是否匹配
         //       这里我们是个简单的 demo，所以没有售后维权表，直接使用订单 id 来查询订单
@@ -236,7 +261,7 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
         }
         // 1.2 校验退款订单匹配
         if (ObjUtil.notEqual(order.getPayRefundId(), payRefundId)) {
-            log.error("[validateDemoOrderCanRefunded][order({}) 退款单不匹配({})，请进行处理！order 数据是：{}]",
+            log.error("[validateDemoOrderCanRefunded][order({}) 退款单不匹配({})，请进行处理！order 数据({})]",
                     id, payRefundId, toJsonString(order));
             throw exception(DEMO_ORDER_REFUND_FAIL_REFUND_ORDER_ID_ERROR);
         }
@@ -252,13 +277,13 @@ public class PayDemoOrderServiceImpl implements PayDemoOrderService {
         }
         // 2.3 校验退款金额一致
         if (notEqual(payRefund.getRefundPrice(), order.getPrice())) {
-            log.error("[validateDemoOrderCanRefunded][order({}) payRefund({}) 退款金额不匹配，请进行处理！order 数据是：{}，payRefund 数据是：{}]",
+            log.error("[validateDemoOrderCanRefunded][order({}) payRefund({}) 退款金额不匹配，请进行处理！order 数据({}) payRefund 数据({})]",
                     id, payRefundId, toJsonString(order), toJsonString(payRefund));
             throw exception(DEMO_ORDER_REFUND_FAIL_REFUND_PRICE_NOT_MATCH);
         }
         // 2.4 校验退款订单匹配（二次）
         if (notEqual(payRefund.getMerchantRefundId(), id.toString() + "-refund")) {
-            log.error("[validateDemoOrderCanRefunded][order({}) 退款单不匹配({})，请进行处理！payRefund 数据是：{}]",
+            log.error("[validateDemoOrderCanRefunded][order({}) 退款单不匹配({})，请进行处理！payRefund 数据({})]",
                     id, payRefundId, toJsonString(payRefund));
             throw exception(DEMO_ORDER_REFUND_FAIL_REFUND_ORDER_ID_ERROR);
         }

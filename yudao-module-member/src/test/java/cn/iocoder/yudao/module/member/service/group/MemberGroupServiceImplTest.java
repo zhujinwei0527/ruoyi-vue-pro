@@ -3,9 +3,8 @@ package cn.iocoder.yudao.module.member.service.group;
 import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.test.core.ut.BaseDbUnitTest;
-import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupCreateReqVO;
 import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupPageReqVO;
-import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupUpdateReqVO;
+import cn.iocoder.yudao.module.member.controller.admin.group.vo.MemberGroupSaveReqVO;
 import cn.iocoder.yudao.module.member.dal.dataobject.group.MemberGroupDO;
 import cn.iocoder.yudao.module.member.dal.mysql.group.MemberGroupMapper;
 import cn.iocoder.yudao.module.member.service.user.MemberUserService;
@@ -47,17 +46,17 @@ public class MemberGroupServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testCreateGroup_success() {
-        // 准备参数
-        MemberGroupCreateReqVO reqVO = randomPojo(MemberGroupCreateReqVO.class,
-                o -> o.setStatus(randomCommonStatus()));
+        // 准备参数（带上编号，创建时不使用）
+        MemberGroupSaveReqVO reqVO = randomPojo(MemberGroupSaveReqVO.class,
+                o -> o.setId(Long.MAX_VALUE).setStatus(randomCommonStatus()));
 
         // 调用
         Long groupId = groupService.createGroup(reqVO);
         // 断言
         assertNotNull(groupId);
-        // 校验记录的属性是否正确
+        assertNotEquals(reqVO.getId(), groupId);
         MemberGroupDO group = groupMapper.selectById(groupId);
-        assertPojoEquals(reqVO, group);
+        assertPojoEquals(reqVO, group, "id");
     }
 
     @Test
@@ -66,14 +65,14 @@ public class MemberGroupServiceImplTest extends BaseDbUnitTest {
         MemberGroupDO dbGroup = randomPojo(MemberGroupDO.class);
         groupMapper.insert(dbGroup);// @Sql: 先插入出一条存在的数据
         // 准备参数
-        MemberGroupUpdateReqVO reqVO = randomPojo(MemberGroupUpdateReqVO.class, o -> {
+        MemberGroupSaveReqVO reqVO = randomPojo(MemberGroupSaveReqVO.class, o -> {
             o.setId(dbGroup.getId()); // 设置更新的 ID
             o.setStatus(randomCommonStatus());
         });
 
         // 调用
         groupService.updateGroup(reqVO);
-        // 校验是否更新正确
+        // 断言
         MemberGroupDO group = groupMapper.selectById(reqVO.getId()); // 获取最新的
         assertPojoEquals(reqVO, group);
     }
@@ -81,9 +80,9 @@ public class MemberGroupServiceImplTest extends BaseDbUnitTest {
     @Test
     public void testUpdateGroup_notExists() {
         // 准备参数
-        MemberGroupUpdateReqVO reqVO = randomPojo(MemberGroupUpdateReqVO.class);
+        MemberGroupSaveReqVO reqVO = randomPojo(MemberGroupSaveReqVO.class);
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> groupService.updateGroup(reqVO), GROUP_NOT_EXISTS);
     }
 
@@ -97,7 +96,7 @@ public class MemberGroupServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         groupService.deleteGroup(id);
-        // 校验数据不存在了
+        // 断言：数据已经被删除
         assertNull(groupMapper.selectById(id));
     }
 
@@ -106,7 +105,7 @@ public class MemberGroupServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long id = randomLongId();
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> groupService.deleteGroup(id), GROUP_NOT_EXISTS);
     }
 
@@ -117,11 +116,10 @@ public class MemberGroupServiceImplTest extends BaseDbUnitTest {
         groupMapper.insert(dbGroup);// @Sql: 先插入出一条存在的数据
         // 准备参数
         Long id = dbGroup.getId();
-
-        // mock 会员数据
+        // mock 方法（分组下有用户）
         when(memberUserService.getUserCountByGroupId(eq(id))).thenReturn(1L);
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> groupService.deleteGroup(id), GROUP_HAS_USER);
     }
 

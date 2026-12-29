@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.md.item.vo.sop.MesMdProductS
 import cn.iocoder.yudao.module.mes.dal.dataobject.md.item.MesMdProductSopDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.md.item.MesMdProductSopMapper;
 import cn.iocoder.yudao.module.mes.service.pro.process.MesProProcessService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -54,7 +55,11 @@ public class MesMdProductSopServiceImpl implements MesMdProductSopService {
         productSopMapper.updateById(updateObj);
     }
 
-    private void validateProductSopSaveData(MesMdProductSopSaveReqVO reqVO, Long excludeId) {
+    /**
+     * 校验产品 SOP 的保存数据：同一产品下排列顺序唯一；填了工序时，工序存在且启用
+     */
+    @VisibleForTesting
+    void validateProductSopSaveData(MesMdProductSopSaveReqVO reqVO, Long excludeId) {
         // 校验排列顺序的唯一性
         validateSortUnique(reqVO.getItemId(), reqVO.getSort(), excludeId);
         // 校验工序存在
@@ -71,13 +76,21 @@ public class MesMdProductSopServiceImpl implements MesMdProductSopService {
         productSopMapper.deleteById(id);
     }
 
-    private void validateProductSopExists(Long id) {
+    /**
+     * 校验产品 SOP 存在
+     */
+    @VisibleForTesting
+    void validateProductSopExists(Long id) {
         if (productSopMapper.selectById(id) == null) {
             throw exception(MD_PRODUCT_SOP_NOT_EXISTS);
         }
     }
 
-    private void validateSortUnique(Long itemId, Integer sort, Long excludeId) {
+    /**
+     * 校验同一产品下排列顺序唯一；excludeId 是更新时要排除的自身编号
+     */
+    @VisibleForTesting
+    void validateSortUnique(Long itemId, Integer sort, Long excludeId) {
         Long count = productSopMapper.selectCountByItemIdAndSort(itemId, sort, excludeId);
         if (count > 0) {
             throw exception(MD_PRODUCT_SOP_SORT_DUPLICATE);
@@ -96,7 +109,7 @@ public class MesMdProductSopServiceImpl implements MesMdProductSopService {
 
     @Override
     public List<MesMdProductSopDO> getProductSopListByItemId(Long itemId) {
-        return productSopMapper.selectByItemId(itemId);
+        return productSopMapper.selectListByItemId(itemId);
     }
 
     @Override

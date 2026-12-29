@@ -18,7 +18,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -43,21 +50,21 @@ public class ImSensitiveWordManagerController {
     @PostMapping("/create")
     @Operation(summary = "新增敏感词")
     @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:create')")
-    public CommonResult<Long> createSensitiveWord(@Valid @RequestBody ImSensitiveWordSaveReqVO reqVO) {
-        return success(sensitiveWordService.createSensitiveWord(reqVO));
+    public CommonResult<Long> createSensitiveWord(@Valid @RequestBody ImSensitiveWordSaveReqVO createReqVO) {
+        return success(sensitiveWordService.createSensitiveWord(createReqVO));
     }
 
     @PutMapping("/update")
-    @Operation(summary = "修改敏感词")
+    @Operation(summary = "更新敏感词")
     @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:update')")
-    public CommonResult<Boolean> updateSensitiveWord(@Valid @RequestBody ImSensitiveWordSaveReqVO reqVO) {
-        sensitiveWordService.updateSensitiveWord(reqVO);
+    public CommonResult<Boolean> updateSensitiveWord(@Valid @RequestBody ImSensitiveWordSaveReqVO updateReqVO) {
+        sensitiveWordService.updateSensitiveWord(updateReqVO);
         return success(true);
     }
 
     @DeleteMapping("/delete")
     @Operation(summary = "删除敏感词")
-    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    @Parameter(name = "id", description = "敏感词编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:delete')")
     public CommonResult<Boolean> deleteSensitiveWord(@RequestParam("id") Long id) {
         sensitiveWordService.deleteSensitiveWord(id);
@@ -66,7 +73,7 @@ public class ImSensitiveWordManagerController {
 
     @DeleteMapping("/delete-list")
     @Operation(summary = "批量删除敏感词")
-    @Parameter(name = "ids", description = "编号列表", required = true)
+    @Parameter(name = "ids", description = "敏感词编号列表", required = true)
     @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:delete')")
     public CommonResult<Boolean> deleteSensitiveWordList(
             @RequestParam("ids")
@@ -75,8 +82,17 @@ public class ImSensitiveWordManagerController {
         return success(true);
     }
 
+    @GetMapping("/get")
+    @Operation(summary = "查询敏感词")
+    @Parameter(name = "id", description = "敏感词编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:query')")
+    public CommonResult<ImSensitiveWordRespVO> getSensitiveWord(@RequestParam("id") Long id) {
+        ImSensitiveWordDO sensitiveWord = sensitiveWordService.getSensitiveWord(id);
+        return success(BeanUtils.toBean(sensitiveWord, ImSensitiveWordRespVO.class));
+    }
+
     @GetMapping("/page")
-    @Operation(summary = "获得敏感词分页")
+    @Operation(summary = "查询敏感词分页")
     @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:query')")
     public CommonResult<PageResult<ImSensitiveWordRespVO>> getSensitiveWordPage(
             @Valid ImSensitiveWordPageReqVO pageReqVO) {
@@ -92,15 +108,6 @@ public class ImSensitiveWordManagerController {
         return success(BeanUtils.toBean(pageResult, ImSensitiveWordRespVO.class, vo ->
                 MapUtils.findAndThen(userMap, NumberUtils.parseLong(vo.getCreator()),
                         user -> vo.setCreatorName(user.getNickname()))));
-    }
-
-    @GetMapping("/get")
-    @Operation(summary = "获得敏感词详情")
-    @Parameter(name = "id", description = "编号", required = true, example = "1024")
-    @PreAuthorize("@ss.hasPermission('im:manager:sensitive-word:query')")
-    public CommonResult<ImSensitiveWordRespVO> getSensitiveWord(@RequestParam("id") Long id) {
-        ImSensitiveWordDO word = sensitiveWordService.getSensitiveWord(id);
-        return success(BeanUtils.toBean(word, ImSensitiveWordRespVO.class));
     }
 
 }

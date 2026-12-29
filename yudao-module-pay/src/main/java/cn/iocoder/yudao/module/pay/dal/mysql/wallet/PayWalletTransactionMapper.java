@@ -21,6 +21,11 @@ import java.util.function.Consumer;
 
 import static cn.iocoder.yudao.module.pay.controller.app.wallet.vo.transaction.AppPayWalletTransactionPageReqVO.*;
 
+/**
+ * 钱包流水 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface PayWalletTransactionMapper extends BaseMapperX<PayWalletTransactionDO> {
 
@@ -39,9 +44,10 @@ public interface PayWalletTransactionMapper extends BaseMapperX<PayWalletTransac
     }
 
     default Integer selectPriceSum(Long walletId, Integer type, LocalDateTime[] createTime) {
-        // SQL sum 查询
+        // SQL sum 查询；支出流水的 price 为负值，取反后汇总为正值
+        String sumColumn = Objects.equals(type, TYPE_EXPENSE) ? "SUM(-price) AS priceSum" : "SUM(price) AS priceSum";
         List<Map<String, Object>> result = selectMaps(new QueryWrapperX<PayWalletTransactionDO>()
-                .select("SUM(price) AS priceSum")
+                .select(sumColumn)
                 .gt(Objects.equals(type, TYPE_INCOME), "price", 0) // 收入
                 .lt(Objects.equals(type, TYPE_EXPENSE), "price", 0) // 支出
                 .eq("wallet_id", walletId)
@@ -55,12 +61,12 @@ public interface PayWalletTransactionMapper extends BaseMapperX<PayWalletTransac
         return selectOne(PayWalletTransactionDO::getNo, no);
     }
 
-    default PayWalletTransactionDO selectByBiz(String bizId, Integer bizType) {
+    default PayWalletTransactionDO selectByBizIdAndBizType(String bizId, Integer bizType) {
         return selectOne(PayWalletTransactionDO::getBizId, bizId,
                 PayWalletTransactionDO::getBizType, bizType);
     }
 
-    default PayWalletTransactionDO selectByBizForUpdate(String bizId, Integer bizType) {
+    default PayWalletTransactionDO selectByBizIdAndBizTypeForUpdate(String bizId, Integer bizType) {
         return selectOneForUpdate(PayWalletTransactionDO::getBizId, bizId,
                 PayWalletTransactionDO::getBizType, bizType);
     }

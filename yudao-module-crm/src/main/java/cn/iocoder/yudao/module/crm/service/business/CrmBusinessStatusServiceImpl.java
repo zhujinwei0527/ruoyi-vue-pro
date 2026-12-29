@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.crm.dal.dataobject.business.CrmBusinessStatusDO;
 import cn.iocoder.yudao.module.crm.dal.dataobject.business.CrmBusinessStatusTypeDO;
 import cn.iocoder.yudao.module.crm.dal.mysql.business.CrmBusinessStatusMapper;
 import cn.iocoder.yudao.module.crm.dal.mysql.business.CrmBusinessStatusTypeMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,10 +86,16 @@ public class CrmBusinessStatusServiceImpl implements CrmBusinessStatusService {
         CrmBusinessStatusTypeDO updateObj = BeanUtils.toBean(updateReqVO, CrmBusinessStatusTypeDO.class);
         businessStatusTypeMapper.updateById(updateObj);
         // 2.2 更新状态
-        updateBusinessStatus(updateReqVO.getId(), BeanUtils.toBean(updateReqVO.getStatuses(), CrmBusinessStatusDO.class));
+        updateBusinessStatusList(updateReqVO.getId(), BeanUtils.toBean(updateReqVO.getStatuses(), CrmBusinessStatusDO.class));
     }
 
-    private void updateBusinessStatus(Long id, List<CrmBusinessStatusDO> newList) {
+    /**
+     * 更新状态组下的状态列表：按主键对比新旧列表，分别新增、修改、删除
+     *
+     * @param id      商机状态组编号
+     * @param newList 新的状态列表
+     */
+    private void updateBusinessStatusList(Long id, List<CrmBusinessStatusDO> newList) {
         List<CrmBusinessStatusDO> oldList = businessStatusMapper.selectListByTypeId(id);
         List<List<CrmBusinessStatusDO>> diffList = diffList(oldList, newList, // id 不同，就认为是不同的记录
                 (oldVal, newVal) -> oldVal.getId().equals(newVal.getId()));
@@ -104,13 +111,26 @@ public class CrmBusinessStatusServiceImpl implements CrmBusinessStatusService {
         }
     }
 
-    private void validateBusinessStatusTypeExists(Long id) {
+    /**
+     * 校验商机状态组存在
+     *
+     * @param id 商机状态组编号
+     */
+    @VisibleForTesting
+    void validateBusinessStatusTypeExists(Long id) {
         if (businessStatusTypeMapper.selectById(id) == null) {
             throw exception(BUSINESS_STATUS_TYPE_NOT_EXISTS);
         }
     }
 
-    private void validateBusinessStatusTypeNameUnique(String name, Long id) {
+    /**
+     * 校验商机状态组的名称唯一
+     *
+     * @param name 名称
+     * @param id   商机状态组编号；新增时为空
+     */
+    @VisibleForTesting
+    void validateBusinessStatusTypeNameUnique(String name, Long id) {
         CrmBusinessStatusTypeDO statusType = businessStatusTypeMapper.selectByName(name);
         if (statusType == null
                 || statusType.getId().equals(id)) {
@@ -124,7 +144,7 @@ public class CrmBusinessStatusServiceImpl implements CrmBusinessStatusService {
     public void deleteBusinessStatusType(Long id) {
         // 1.1 校验存在
         validateBusinessStatusTypeExists(id);
-        // 1.2 已经使用，无法更新
+        // 1.2 已经使用，无法删除
         if (businessService.getBusinessCountByStatusTypeId(id) > 0) {
             throw exception(BUSINESS_STATUS_DELETE_FAIL_USED);
         }
@@ -132,7 +152,7 @@ public class CrmBusinessStatusServiceImpl implements CrmBusinessStatusService {
         // 2.1 删除类型
         businessStatusTypeMapper.deleteById(id);
         // 2.2 删除状态
-        businessStatusMapper.deleteByTypeId(id);
+        businessStatusMapper.deleteListByTypeId(id);
     }
 
     @Override

@@ -9,9 +9,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 /**
  * FMS 科目模板 DO
@@ -22,8 +20,6 @@ import lombok.ToString;
 @KeySequence("fms_subject_template_seq")
 @TenantIgnore
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -60,7 +56,9 @@ public class FmsSubjectTemplateDO extends BaseDO {
      */
     private Integer type;
     /**
-     * 科目类别
+     * 科目类别，在科目类型内编号，和 type 一起确定具体类别
+     *
+     * 枚举 {@link cn.iocoder.yudao.module.fms.enums.config.FmsSubjectCategoryEnum#getCategory()}
      */
     private Integer category;
     /**

@@ -30,9 +30,14 @@ import cn.iocoder.yudao.module.im.service.message.ImPrivateMessageService;
 import cn.iocoder.yudao.module.im.service.message.dto.ImGroupMessageSendDTO;
 import cn.iocoder.yudao.module.im.service.message.dto.ImPrivateMessageSendDTO;
 import cn.iocoder.yudao.module.im.service.websocket.ImWebSocketService;
-import cn.iocoder.yudao.module.im.service.websocket.notification.rtc.*;
+import cn.iocoder.yudao.module.im.service.websocket.notification.rtc.ImRtcCallEndNotification;
+import cn.iocoder.yudao.module.im.service.websocket.notification.rtc.ImRtcCallNotification;
+import cn.iocoder.yudao.module.im.service.websocket.notification.rtc.ImRtcCallStartNotification;
+import cn.iocoder.yudao.module.im.service.websocket.notification.rtc.ImRtcParticipantConnectedNotification;
+import cn.iocoder.yudao.module.im.service.websocket.notification.rtc.ImRtcParticipantDisconnectedNotification;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
 import cn.iocoder.yudao.module.system.api.user.dto.AdminUserRespDTO;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -43,7 +48,13 @@ import org.springframework.validation.annotation.Validated;
 import javax.annotation.Resource;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.im.enums.ErrorCodeConstants.*;
@@ -56,10 +67,10 @@ import static cn.iocoder.yudao.module.im.enums.ErrorCodeConstants.*;
  * 并发幂等：同好友对 / 同群活跃唯一性走 {@link ImRtcCallLockRedisDAO} 分布式锁 + 锁内 SELECT 兜底；webhook 兜底走条件 UPDATE；
  * <p>
  * 推送通道分流：
- *   1601 RTC_CALL（INVITING / JOINED / REJECTED / NO_ANSWER / LEFT 子类型）→ {@link ImWebSocketService#sendNotificationAsync} 仅推参与方；
+ *   1601 RTC_CALL（INVITING / JOINED / REJECTED / NO_ANSWER / LEFT 子类型）→ {@link ImWebSocketService#sendNotificationAsync} 推被邀请人（INVITE）或群通话受众（REJECT / NO_ANSWER）；
  *   1602 / 1603 PARTICIPANT_CONNECTED / DISCONNECTED → {@link ImWebSocketService} 推参与方 + 群通话场景广播全群；
  *   1610 RTC_CALL_START + 1611 RTC_CALL_END → {@link ImPrivateMessageService} / {@link ImGroupMessageService} 入消息流当聊天 tip
- *   （START 仅群通话；两者分别在 invite / cancel(leave) 事务里 INSERT，自增 id 自然保证顺序）
+ *   （START 在发起通话的事务里 INSERT，END 在结束通话的事务里 INSERT，自增 id 自然保证顺序）
  * <p>
  * 职责边界：媒体协商完全交给 LiveKit；后端只做会话状态机、Token 签发、来电信令推送、通话历史落消息流；房内媒体流变化交给 LiveKit 客户端事件（TrackSubscribed 等），后端不重复推
  *
@@ -74,6 +85,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     private ImRtcCallMapper rtcCallMapper;
     @Resource
     private ImRtcParticipantMapper rtcParticipantMapper;
+
     @Resource
     private ImRtcCallLockRedisDAO rtcCallLockRedisDAO;
 
@@ -89,11 +101,10 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     private ImGroupMessageService groupMessageService;
 
     @Resource
-    private LiveKitClient liveKitClient;
-
-    @Resource
     private AdminUserApi adminUserApi;
 
+    @Resource
+    private LiveKitClient liveKitClient;
     @Resource
     private ImProperties imProperties;
 
@@ -125,13 +136,13 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      */
     private ImRtcCallDO createGroupCall(Long userId, ImRtcCallCreateReqVO reqVO) {
         // 1.1 同群有活跃通话 → 直接抛异常（UI 应已拦截），引导用户走 inviteCall / joinCall；避免重复开通
-        ImRtcCallDO active = rtcCallMapper.selectLastOneByGroupIdAndStatusIn(
+        ImRtcCallDO active = rtcCallMapper.selectLastOneByGroupIdAndStatuses(
                 reqVO.getGroupId(), ImRtcCallStatusEnum.ACTIVE_STATUSES);
         if (active != null) {
             throw exception(RTC_GROUP_CALL_ACTIVE);
         }
         // 1.2 先检测发起人忙线状态；不抛，留给下方 end 决定
-        boolean selfBusy = rtcParticipantMapper.selectLastOneByUserIdAndStatus(
+        boolean selfBusy = rtcParticipantMapper.selectLastOneByUserIdAndStatuses(
                 userId, ImRtcParticipantStatusEnum.ACTIVE_STATUSES) != null;
 
         // 2. 完整生命周期：INSERT + INVITE × N + START 全推
@@ -159,9 +170,9 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
             throw exception(RTC_SELF_BUSY);
         }
         // 1.2 忙线检测：self 优先（更可执行的提示）；不抛，留给下方 end 决定
-        boolean selfBusy = rtcParticipantMapper.selectLastOneByUserIdAndStatus(
+        boolean selfBusy = rtcParticipantMapper.selectLastOneByUserIdAndStatuses(
                 userId, ImRtcParticipantStatusEnum.ACTIVE_STATUSES) != null;
-        boolean peerBusy = !selfBusy && rtcParticipantMapper.selectLastOneByUserIdAndStatus(
+        boolean peerBusy = !selfBusy && rtcParticipantMapper.selectLastOneByUserIdAndStatuses(
                 peerUserId, ImRtcParticipantStatusEnum.ACTIVE_STATUSES) != null;
 
         // 2. 完整生命周期：INSERT + INVITE 全推
@@ -277,7 +288,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      */
     private void addInvitees(ImRtcCallDO call, Long inviterId, Collection<Long> inviteeIds) {
         // 1.1 校验被邀请人都是群活跃成员
-        groupMemberService.validateMembersInGroup(call.getGroupId(), inviteeIds);
+        groupMemberService.validateMemberListInGroup(call.getGroupId(), inviteeIds);
         // 1.2 排除已在通话池的；剩余即本次新邀请
         List<ImRtcParticipantDO> existingParticipants = rtcParticipantMapper.selectListByRoom(call.getRoom());
         Set<Long> existingUserIds = CollectionUtils.convertSet(existingParticipants, ImRtcParticipantDO::getUserId);
@@ -359,7 +370,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
             return;
         }
 
-        // 3.1 群通话拒绝：推 RTC_CALL(REJECT) 给主叫，再判定是否要关房（全员拒接 / 只剩主叫一人时收敛）
+        // 3.1 群通话拒绝：推 RTC_CALL(REJECT) 给群通话受众，再判定是否要关房（全员拒接 / 只剩主叫一人时收敛）
         if (ImConversationTypeEnum.isGroup(call.getConversationType())) {
             pushCallRejectNotification(call, userId);
             endSessionIfTerminal(call, userId);
@@ -411,7 +422,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
             pushParticipantDisconnectedNotification(call, userId);
         }
 
-        // 4. 触发关房判定：私聊任一方离开必关；群通话仅在「无人在房 + 无人响铃」时关
+        // 4. 触发关房判定：私聊任一方离开必关；群通话在「无人在房」或「只剩一人且无人响铃」时关
         endSessionIfTerminal(call, userId);
     }
 
@@ -450,7 +461,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      * @return 活跃私聊通话；不存在返回 null
      */
     private ImRtcCallDO getActivePrivateCallByPair(Long userIdA, Long userIdB) {
-        ImRtcParticipantDO participantA = rtcParticipantMapper.selectLastOneByUserIdAndStatus(userIdA, ImRtcParticipantStatusEnum.ACTIVE_STATUSES);
+        ImRtcParticipantDO participantA = rtcParticipantMapper.selectLastOneByUserIdAndStatuses(userIdA, ImRtcParticipantStatusEnum.ACTIVE_STATUSES);
         if (participantA == null) {
             return null;
         }
@@ -474,7 +485,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
         // 1. 鉴权：仅群活跃成员能查（走单行 SQL，不依赖成员列表缓存）
         groupMemberService.validateMemberInGroup(groupId, userId);
         // 2. 查询活跃通话
-        return rtcCallMapper.selectLastOneByGroupIdAndStatusIn(groupId, ImRtcCallStatusEnum.ACTIVE_STATUSES);
+        return rtcCallMapper.selectLastOneByGroupIdAndStatuses(groupId, ImRtcCallStatusEnum.ACTIVE_STATUSES);
     }
 
     @Override
@@ -568,11 +579,11 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
         if (updated == 0) {
             return;
         }
-        log.info("[handleParticipantLeft][room={} userId={} 由 LiveKit Webhook 兜底]", room, userId);
+        log.info("[handleParticipantLeft][room({}) userId({}) 由 LiveKit Webhook 兜底]", room, userId);
 
         // 3. 推 1603 通知参与方 / 全群参与方
         pushParticipantDisconnectedNotification(call, userId);
-        // 4. 触发关房判定：私聊任一方离开必关；群通话仅在「无人在房 + 无人响铃」时关
+        // 4. 触发关房判定：私聊任一方离开必关；群通话在「无人在房」或「只剩一人且无人响铃」时关
         endSessionIfTerminal(call, userId);
     }
 
@@ -592,16 +603,16 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
             return;
         }
         // 2. 关会话
-        log.info("[handleRoomFinished][room={} 由 LiveKit Webhook 兜底]", room);
+        log.info("[handleRoomFinished][room({}) 由 LiveKit Webhook 兜底]", room);
         endSession(call, null, ImRtcCallEndReasonEnum.HANGUP);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int cleanupZombieCalls(int thresholdMinutes) {
-        // 阈值由调用方（Job）保证 > 0；低于 1 分钟会误杀刚发起的合理零人态
+        // 1. 查询超过阈值仍活跃的通话；阈值由调用方（Job）保证 > 0，低于 1 分钟会误杀刚发起的合理零人态
         LocalDateTime threshold = LocalDateTime.now().minusMinutes(thresholdMinutes);
-        List<ImRtcCallDO> candidates = rtcCallMapper.selectListByStatusInAndStartTimeBefore(
+        List<ImRtcCallDO> candidates = rtcCallMapper.selectListByStatusesAndStartTimeBefore(
                 ImRtcCallStatusEnum.ACTIVE_STATUSES, threshold);
         if (CollUtil.isEmpty(candidates)) {
             return 0;
@@ -614,13 +625,13 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
             try {
                 count = liveKitClient.listParticipants(call.getRoom());
             } catch (Exception e) {
-                log.warn("[cleanupZombieCalls][查询 LiveKit 失败 room={}]", call.getRoom(), e);
+                log.warn("[cleanupZombieCalls][room({}) 查询 LiveKit 失败]", call.getRoom(), e);
                 continue;
             }
             if (count != 0) {
                 continue;
             }
-            log.info("[cleanupZombieCalls][清理僵尸通话 room={}]", call.getRoom());
+            log.info("[cleanupZombieCalls][room({}) 清理僵尸通话]", call.getRoom());
             endSession(call, null, ImRtcCallEndReasonEnum.HANGUP);
             cleaned++;
         }
@@ -696,12 +707,12 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
             return false;
         }
         Long userId = participant.getUserId();
-        log.info("[timeoutInvitingParticipant][参与者振铃超时 room={} userId={}]", participant.getRoom(), userId);
+        log.info("[timeoutInvitingParticipant][room({}) userId({}) 参与者振铃超时]", participant.getRoom(), userId);
 
         // 2. 查询通话主表；同 room 复用 callCache，避免同批次多人重复查询
         ImRtcCallDO call = callCache.computeIfAbsent(participant.getRoom(), rtcCallMapper::selectByRoom);
         if (call == null) {
-            log.warn("[timeoutInvitingParticipant][通话主表缺失 room={} userId={}]", participant.getRoom(), userId);
+            log.warn("[timeoutInvitingParticipant][room({}) userId({}) 通话主表缺失]", participant.getRoom(), userId);
             return false;
         }
 
@@ -718,7 +729,11 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
 
     // ========== 内部辅助 ==========
 
-    private void validateEnabled() {
+    /**
+     * 校验实时通话功能已开启
+     */
+    @VisibleForTesting
+    void validateEnabled() {
         if (!imProperties.getRtc().isEnabled()) {
             throw exception(RTC_NOT_ENABLED);
         }
@@ -730,7 +745,8 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      * @param room 业务通话编号
      * @return 通话主表
      */
-    private ImRtcCallDO validateCallActive(String room) {
+    @VisibleForTesting
+    ImRtcCallDO validateCallActive(String room) {
         ImRtcCallDO call = rtcCallMapper.selectByRoom(room);
         if (call == null || ImRtcCallStatusEnum.isEnded(call.getStatus())) {
             throw exception(RTC_SESSION_NOT_EXISTS);
@@ -739,13 +755,14 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     }
 
     /**
-     * 校验本人是该通话的参与者：accept / reject / leave / refreshToken 的共用前置
+     * 校验本人是该通话的参与者：accept / reject / leave / signCallToken 的共用前置
      *
      * @param call   通话主表
      * @param userId 用户编号
      * @return 参与者记录
      */
-    private ImRtcParticipantDO validateParticipant(ImRtcCallDO call, Long userId) {
+    @VisibleForTesting
+    ImRtcParticipantDO validateParticipant(ImRtcCallDO call, Long userId) {
         ImRtcParticipantDO participant = rtcParticipantMapper.selectByRoomAndUserId(call.getRoom(), userId);
         if (participant == null) {
             throw exception(RTC_NOT_PARTICIPANT);
@@ -759,9 +776,10 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      * @param userId 用户编号
      * @param room   当前房间标识
      */
-    private void validateUserNotInOtherCall(Long userId, String room) {
+    @VisibleForTesting
+    void validateUserNotInOtherCall(Long userId, String room) {
         // 查询当前房间外的活跃参与记录
-        ImRtcParticipantDO participant = rtcParticipantMapper.selectLastOneByUserIdAndStatusInAndRoomNot(
+        ImRtcParticipantDO participant = rtcParticipantMapper.selectLastOneByUserIdAndStatusesAndRoomNot(
                 userId, ImRtcParticipantStatusEnum.ACTIVE_STATUSES, room);
         // 存在活跃参与记录，则当前用户忙线
         if (participant != null) {
@@ -817,7 +835,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     }
 
     /**
-     * 关房判定收口：私聊任一方离开必关；群通话仅在「无人在房 + 无人响铃」时关
+     * 关房判定收口：私聊任一方离开必关；群通话在「无人在房」或「只剩一人且无人响铃」时关
      * <p>
      * end reason 按 call.status 自动推：CREATED（没人接通过）= CANCEL；RUNNING（有人接通过）= HANGUP
      *
@@ -840,7 +858,8 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      * @param userId 发起人编号
      * @param reqVO  创建请求
      */
-    private void validateCreateCall(Long userId, ImRtcCallCreateReqVO reqVO) {
+    @VisibleForTesting
+    void validateCreateCall(Long userId, ImRtcCallCreateReqVO reqVO) {
         Integer conversationType = reqVO.getConversationType();
         if (ImConversationTypeEnum.isPrivate(conversationType)) {
             // 私聊必须 1 个对端
@@ -848,7 +867,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
                 throw exception(RTC_PRIVATE_INVITEE_REQUIRED);
             }
             Long peerUserId = CollUtil.getFirst(reqVO.getInviteeIds());
-            if (ObjUtil.equal(userId, peerUserId)) {
+            if (ObjUtil.equals(userId, peerUserId)) {
                 throw exception(RTC_INVITE_SELF);
             }
             friendService.validateFriend(userId, peerUserId);
@@ -882,7 +901,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
         }
 
         // 2. 群聊校验：被邀请人必须是该群活跃成员，防止恶意客户端塞任意 userId
-        groupMemberService.validateMembersInGroup(reqVO.getGroupId(), reqVO.getInviteeIds());
+        groupMemberService.validateMemberListInGroup(reqVO.getGroupId(), reqVO.getInviteeIds());
         Set<Long> initial = new LinkedHashSet<>(reqVO.getInviteeIds());
         // 发起人本人不进被邀请池
         initial.remove(inviterId);
@@ -908,7 +927,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
         if (!ImRtcCallStatusEnum.isCreated(call.getStatus())) {
             return;
         }
-        if (ObjUtil.equal(call.getInviterUserId(), acceptorId)) {
+        if (ObjUtil.equals(call.getInviterUserId(), acceptorId)) {
             return;
         }
 
@@ -938,20 +957,20 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     private void endSession(ImRtcCallDO call, Long operatorId, ImRtcCallEndReasonEnum reason) {
         // 1.1 更新通话主表为已结束；条件 UPDATE 仅在 status 还活跃时生效
         LocalDateTime now = LocalDateTime.now();
-        int updated = rtcCallMapper.updateByIdAndStatusIn(call.getId(), ImRtcCallStatusEnum.ACTIVE_STATUSES,
+        int updated = rtcCallMapper.updateByIdAndStatuses(call.getId(), ImRtcCallStatusEnum.ACTIVE_STATUSES,
                 new ImRtcCallDO().setStatus(ImRtcCallStatusEnum.ENDED.getStatus())
                         .setEndReason(reason.getReason()).setEndTime(now));
         if (updated == 0) {
-            log.info("[endSession][已被另一路径终结，跳过 room={} operator={} reason={}]",
+            log.info("[endSession][room({}) operator({}) reason({}) 已被另一路径终结，跳过]",
                     call.getRoom(), operatorId, reason);
             return;
         }
         // 【特殊】同步内存 call：让 createCall 这类调用方拿到的 DO 立即反映 ENDED 终态，Controller 拼 RespVO 能直接用
         call.setStatus(ImRtcCallStatusEnum.ENDED.getStatus()).setEndReason(reason.getReason()).setEndTime(now);
         // 1.2 更新参与表为已结束：残留 INVITING 改 NO_ANSWER；残留 JOINED 改 LEFT 并写 leaveTime
-        rtcParticipantMapper.updateByRoomAndStatus(call.getRoom(), ImRtcParticipantStatusEnum.INVITING.getStatus(),
+        rtcParticipantMapper.updateListByRoomAndStatus(call.getRoom(), ImRtcParticipantStatusEnum.INVITING.getStatus(),
                 new ImRtcParticipantDO().setStatus(ImRtcParticipantStatusEnum.NO_ANSWER.getStatus()));
-        rtcParticipantMapper.updateByRoomAndStatus(call.getRoom(), ImRtcParticipantStatusEnum.JOINED.getStatus(),
+        rtcParticipantMapper.updateListByRoomAndStatus(call.getRoom(), ImRtcParticipantStatusEnum.JOINED.getStatus(),
                 new ImRtcParticipantDO().setStatus(ImRtcParticipantStatusEnum.LEFT.getStatus()).setLeaveTime(now));
 
         // 2. 推 RTC_CALL_END；先于 deleteRoom 异步发出，让前端按业务语义 reset（NO_ANSWER / CANCEL 等），
@@ -964,10 +983,10 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
         try {
             liveKitClient.deleteRoom(call.getRoom());
         } catch (Exception e) {
-            log.warn("[endSession][删除 LiveKit 房间失败 room={} operator={} reason={}]",
+            log.warn("[endSession][room({}) operator({}) reason({}) 删除 LiveKit 房间失败]",
                     call.getRoom(), operatorId, reason, e);
         }
-        log.info("[endSession][room={} operator={} reason={}]", call.getRoom(), operatorId, reason);
+        log.info("[endSession][room({}) operator({}) reason({}) 通话结束]", call.getRoom(), operatorId, reason);
     }
 
     /**
@@ -1023,7 +1042,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     }
 
     /**
-     * RTC_CALL(NO_ANSWER)：仅群通话场景；振铃超时由 Job 触发；走 webSocketService 推给群通话受众
+     * RTC_CALL(NO_ANSWER)：仅群通话场景；振铃超时由 Job 或超时检查接口触发；走 webSocketService 推给群通话受众
      * <p>
      * 私聊未接听走 endSession → RTC_CALL_END(reason=NO_ANSWER) 入消息流，不在此推
      *
@@ -1051,10 +1070,10 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
     }
 
     /**
-     * 通话参与者离开：LiveKit webhook participant_left 触发；推送范围同 {@link #pushParticipantConnectedNotification}
+     * 通话参与者离开：LiveKit webhook participant_left 或群通话已入会成员调离开接口时触发；推送范围同 {@link #pushParticipantConnectedNotification}
      *
-     * @param call    通话主表
-     * @param userId  离开的参与者用户编号
+     * @param call   通话主表
+     * @param userId 离开的参与者用户编号
      */
     private void pushParticipantDisconnectedNotification(ImRtcCallDO call, Long userId) {
         pushParticipantNotification(call, ImContentTypeEnum.RTC_PARTICIPANT_DISCONNECTED.getType(), userId,
@@ -1103,7 +1122,7 @@ public class ImRtcCallServiceImpl implements ImRtcCallService {
      * @param durationSeconds 通话时长（秒）；未接通时为 null
      */
     private void pushCallEndNotification(ImRtcCallDO call, Long operatorId, ImRtcCallEndReasonEnum reason,
-                             Long durationSeconds) {
+                                         Long durationSeconds) {
         AdminUserRespDTO operator = operatorId != null ? adminUserApi.getUser(operatorId) : null;
         ImRtcCallEndNotification payload = ImRtcCallEndNotification.of(call, reason, durationSeconds, operatorId, operator);
         Long peerUserId = null;

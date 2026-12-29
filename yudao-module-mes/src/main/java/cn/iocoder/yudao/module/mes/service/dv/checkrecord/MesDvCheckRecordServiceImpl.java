@@ -17,6 +17,7 @@ import cn.iocoder.yudao.module.mes.service.dv.checkplan.MesDvCheckPlanService;
 import cn.iocoder.yudao.module.mes.service.dv.checkplan.MesDvCheckPlanSubjectService;
 import cn.iocoder.yudao.module.mes.service.dv.machinery.MesDvMachineryService;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +44,7 @@ public class MesDvCheckRecordServiceImpl implements MesDvCheckRecordService {
     private MesDvCheckRecordMapper checkRecordMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesDvCheckRecordLineService checkRecordLineService;
     @Resource
     private MesDvMachineryService machineryService;
@@ -87,7 +88,7 @@ public class MesDvCheckRecordServiceImpl implements MesDvCheckRecordService {
         Long newPlanId = updateReqVO.getPlanId();
         boolean planChanged = ObjUtil.notEqual(oldPlanId, newPlanId);
         if (planChanged) {
-            checkRecordLineService.deleteByRecordId(updateReqVO.getId());
+            checkRecordLineService.deleteCheckRecordLineByRecordId(updateReqVO.getId());
             if (newPlanId != null) {
                 generateCheckRecordLines(updateReqVO.getId(), newPlanId);
             }
@@ -130,7 +131,7 @@ public class MesDvCheckRecordServiceImpl implements MesDvCheckRecordService {
         // 2.1 删除主记录
         checkRecordMapper.deleteById(id);
         // 2.2 级联删除明细
-        checkRecordLineService.deleteByRecordId(id);
+        checkRecordLineService.deleteCheckRecordLineByRecordId(id);
     }
 
     @Override
@@ -168,7 +169,11 @@ public class MesDvCheckRecordServiceImpl implements MesDvCheckRecordService {
         }
     }
 
-    private void validateCheckRecordSave(MesDvCheckRecordSaveReqVO reqVO) {
+    /**
+     * 校验设备点检记录的保存数据：设备存在；填了方案时，方案存在且类型为点检；填了点检人时，用户存在
+     */
+    @VisibleForTesting
+    void validateCheckRecordSave(MesDvCheckRecordSaveReqVO reqVO) {
         // 校验设备是否存在
         machineryService.validateMachineryExists(reqVO.getMachineryId());
         // 校验点检计划是否存在

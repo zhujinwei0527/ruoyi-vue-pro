@@ -38,12 +38,15 @@ import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import static cn.iocoder.yudao.module.fms.enums.ErrorCodeConstants.CLOSING_NOT_CURRENT_PERIOD;
 import static cn.iocoder.yudao.module.fms.enums.ErrorCodeConstants.CLOSING_SCHEME_NOT_PERIOD_END;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -51,6 +54,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * {@link FmsClosingVoucherServiceImpl} 的单元测试类
+ *
+ * @author 芋道源码
+ */
 @Import(FmsClosingVoucherServiceImpl.class)
 public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
@@ -84,9 +92,10 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         closingVoucherMapper.insert(new FmsClosingVoucherDO()
                 .setAccountSetId(2L).setClosingId(12L).setVoucherId(22L));
 
-        // 调用，并断言
-        assertEquals(Collections.singleton(21L), closingVoucherService.getClosingVoucherIdSet(
-                1L, Arrays.asList(21L, 22L, 23L)));
+        // 调用
+        Set<Long> result = closingVoucherService.getClosingVoucherIdSet(1L, Arrays.asList(21L, 22L, 23L));
+        // 断言
+        assertEquals(Collections.singleton(21L), result);
     }
 
     @Test
@@ -105,10 +114,37 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         // 调用
         List<FmsClosingVoucherDO> result = closingVoucherService.getClosingVoucherListByClosingIdAndPeriod(
                 11L, LocalDateTime.of(2026, 8, 1, 0, 0), LocalDateTime.of(2026, 9, 1, 0, 0));
-
         // 断言
         assertEquals(1, result.size());
         assertEquals(22L, result.get(0).getVoucherId());
+    }
+
+    @Test
+    public void testUpdateClosingVoucherListClosedByPeriod() {
+        // mock 数据：2026-08 月初、月末最后一天的两张结转凭证
+        FmsClosingVoucherDO beginVoucher = buildClosingVoucher(1L, 21L, LocalDateTime.of(2026, 8, 1, 0, 0));
+        closingVoucherMapper.insert(beginVoucher);
+        FmsClosingVoucherDO endVoucher = buildClosingVoucher(1L, 22L, LocalDateTime.of(2026, 8, 31, 0, 0));
+        closingVoucherMapper.insert(endVoucher);
+        // mock 数据：上一期间、下一期间、其它账套的结转凭证，不应被波及
+        FmsClosingVoucherDO previousVoucher = buildClosingVoucher(1L, 23L, LocalDateTime.of(2026, 7, 31, 0, 0));
+        closingVoucherMapper.insert(previousVoucher);
+        FmsClosingVoucherDO nextVoucher = buildClosingVoucher(1L, 24L, LocalDateTime.of(2026, 9, 1, 0, 0));
+        closingVoucherMapper.insert(nextVoucher);
+        FmsClosingVoucherDO otherAccountSetVoucher = buildClosingVoucher(2L, 25L,
+                LocalDateTime.of(2026, 8, 31, 0, 0));
+        closingVoucherMapper.insert(otherAccountSetVoucher);
+
+        // 调用
+        closingVoucherService.updateClosingVoucherListClosedByPeriod(1L,
+                LocalDateTime.of(2026, 8, 1, 0, 0), LocalDateTime.of(2026, 8, 31, 23, 59, 59), true);
+        // 断言：期间内的结转凭证标记为已结账
+        assertTrue(closingVoucherMapper.selectById(beginVoucher.getId()).getClosed());
+        assertTrue(closingVoucherMapper.selectById(endVoucher.getId()).getClosed());
+        // 断言：其它期间、其它账套的结转凭证不变
+        assertFalse(closingVoucherMapper.selectById(previousVoucher.getId()).getClosed());
+        assertFalse(closingVoucherMapper.selectById(nextVoucher.getId()).getClosed());
+        assertFalse(closingVoucherMapper.selectById(otherAccountSetVoucher.getId()).getClosed());
     }
 
     @Test
@@ -158,7 +194,6 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long voucherId = closingVoucherService.generateProfitLossVoucher(reqVO, 10L);
-
         // 断言
         assertEquals(99L, voucherId);
         ArgumentCaptor<FmsVoucherSaveReqVO> voucherCaptor = ArgumentCaptor.forClass(FmsVoucherSaveReqVO.class);
@@ -170,9 +205,9 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         assertEquals(new BigDecimal("2200.00"), entries.get(1).getCreditAmount());
         assertEquals(new BigDecimal("9100.00"), entries.get(2).getCreditAmount());
         assertEquals("期末结转损益", entries.get(0).getDigest());
-        List<FmsClosingVoucherDO> closingVouchers = closingVoucherMapper.selectListByPeriod(1L,
-                java.time.LocalDateTime.of(2026, 8, 1, 0, 0),
-                java.time.LocalDateTime.of(2026, 8, 31, 23, 59, 59));
+        List<FmsClosingVoucherDO> closingVouchers = closingVoucherMapper.selectListByAccountSetIdAndPeriod(1L,
+                LocalDateTime.of(2026, 8, 1, 0, 0),
+                LocalDateTime.of(2026, 8, 31, 23, 59, 59));
         assertEquals(1, closingVouchers.size());
         assertEquals(99L, closingVouchers.get(0).getVoucherId());
     }
@@ -223,7 +258,6 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         closingVoucherService.generateProfitLossVoucher(reqVO, 10L);
-
         // 断言
         ArgumentCaptor<FmsVoucherSaveReqVO> voucherCaptor = ArgumentCaptor.forClass(FmsVoucherSaveReqVO.class);
         verify(voucherService).createVoucher(voucherCaptor.capture(), eq(10L));
@@ -285,7 +319,6 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long voucherId = closingVoucherService.generateProfitLossVoucher(reqVO, 10L);
-
         // 断言
         assertEquals(99L, voucherId);
         ArgumentCaptor<FmsVoucherSaveReqVO> voucherCaptor = ArgumentCaptor.forClass(FmsVoucherSaveReqVO.class);
@@ -299,7 +332,7 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         assertEquals(new BigDecimal("2200.00"), vouchers.get(1).getEntries().get(0).getCreditAmount());
         assertEquals(new BigDecimal("2200.00"), vouchers.get(1).getEntries().get(1).getDebitAmount());
         assertEquals(LocalDateTime.of(2026, 8, 30, 0, 0), vouchers.get(0).getVoucherTime());
-        assertEquals(2, closingVoucherMapper.selectListByPeriod(1L,
+        assertEquals(2, closingVoucherMapper.selectListByAccountSetIdAndPeriod(1L,
                 LocalDateTime.of(2026, 8, 1, 0, 0),
                 LocalDateTime.of(2026, 8, 31, 23, 59, 59)).size());
     }
@@ -348,7 +381,6 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long voucherId = closingVoucherService.generateClosingSchemeVoucher(reqVO, 10L);
-
         // 断言
         assertEquals(88L, voucherId);
         ArgumentCaptor<FmsVoucherSaveReqVO> voucherCaptor = ArgumentCaptor.forClass(FmsVoucherSaveReqVO.class);
@@ -381,7 +413,7 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         reqVO.setId(closing.getId());
         reqVO.setMonth("2026-08");
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> closingVoucherService.generateClosingSchemeVoucher(reqVO, 10L),
                 CLOSING_SCHEME_NOT_PERIOD_END);
     }
@@ -424,7 +456,6 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long voucherId = closingVoucherService.generateClosingSchemeVoucher(reqVO, 10L);
-
         // 断言
         assertEquals(88L, voucherId);
         ArgumentCaptor<FmsVoucherSaveReqVO> voucherCaptor = ArgumentCaptor.forClass(FmsVoucherSaveReqVO.class);
@@ -490,7 +521,6 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<Long> voucherIds = closingVoucherService.generateClosingVoucherList(reqVO, 10L);
-
         // 断言
         assertEquals(Collections.singletonList(88L), voucherIds);
         assertEquals(1, closingVoucherMapper.selectListByClosingId(firstClosing.getId()).size());
@@ -515,7 +545,7 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         reqVO.setIds(Collections.singletonList(closing.getId()));
         reqVO.setMonth("2026-08");
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> closingVoucherService.generateClosingVoucherList(reqVO, 10L),
                 CLOSING_SCHEME_NOT_PERIOD_END);
     }
@@ -561,9 +591,10 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         reqVO.setIds(Arrays.asList(firstClosing.getId(), secondClosing.getId()));
         reqVO.setMonth("2026-08");
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertThrows(IllegalStateException.class,
                 () -> closingVoucherService.generateClosingVoucherList(reqVO, 10L));
+        // 断言
         assertEquals(0, closingVoucherMapper.selectListByClosingId(firstClosing.getId()).size());
         assertEquals(0, closingVoucherMapper.selectListByClosingId(secondClosing.getId()).size());
     }
@@ -580,7 +611,7 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
         reqVO.setAccountSetId(1L);
         reqVO.setMonth("2026-09");
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> closingVoucherService.generateProfitLossVoucher(reqVO, 10L),
                 CLOSING_NOT_CURRENT_PERIOD);
     }
@@ -591,6 +622,9 @@ public class FmsClosingVoucherServiceImplTest extends BaseDbUnitTest {
                 .direction(direction).amountRatio(new BigDecimal(amountRatio)).build();
     }
 
-    // ========== 随机对象 ==========
+    private FmsClosingVoucherDO buildClosingVoucher(Long accountSetId, Long voucherId, LocalDateTime voucherTime) {
+        return new FmsClosingVoucherDO().setAccountSetId(accountSetId).setClosingId(11L)
+                .setVoucherId(voucherId).setVoucherTime(voucherTime).setClosed(false);
+    }
 
 }

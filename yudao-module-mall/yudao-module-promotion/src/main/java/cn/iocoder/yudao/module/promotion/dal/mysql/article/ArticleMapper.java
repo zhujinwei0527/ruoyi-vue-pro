@@ -32,7 +32,7 @@ public interface ArticleMapper extends BaseMapperX<ArticleDO> {
                 .orderByDesc(ArticleDO::getId));
     }
 
-    default List<ArticleDO> selectList(Boolean recommendHot, Boolean recommendBanner) {
+    default List<ArticleDO> selectListByRecommendHotAndRecommendBanner(Boolean recommendHot, Boolean recommendBanner) {
         return selectList(new LambdaQueryWrapperX<ArticleDO>()
                 .eqIfPresent(ArticleDO::getRecommendHot, recommendHot)
                 .eqIfPresent(ArticleDO::getRecommendBanner, recommendBanner));
@@ -47,10 +47,10 @@ public interface ArticleMapper extends BaseMapperX<ArticleDO> {
                 .eqIfPresent(ArticleDO::getCategoryId, pageReqVO.getCategoryId()));
     }
 
-    default void updateBrowseCount(Long id) {
+    default void updateBrowseCountIncr(Long id) {
         update(null, new LambdaUpdateWrapper<ArticleDO>()
                 .eq(ArticleDO::getId, id)
-                .setSql("browse_count = browse_count + 1"));
+                .setIncrBy(ArticleDO::getBrowseCount, 1));
     }
 
 }

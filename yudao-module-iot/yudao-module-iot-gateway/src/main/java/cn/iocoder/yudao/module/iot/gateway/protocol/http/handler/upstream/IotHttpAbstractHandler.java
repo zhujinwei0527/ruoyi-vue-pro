@@ -29,6 +29,11 @@ import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionU
 @Slf4j
 public abstract class IotHttpAbstractHandler implements Handler<RoutingContext> {
 
+    /**
+     * handle0 返回这个哨兵：表示响应已由子类异步接管（上报在 worker 上处理完成后写一次，透传上报到期先写超时），基类不再写响应
+     */
+    protected static final CommonResult<Object> ASYNC_RESPONSE = new CommonResult<>();
+
     private final IotDeviceTokenService deviceTokenService = SpringUtil.getBean(IotDeviceTokenService.class);
 
     @Override
@@ -39,6 +44,9 @@ public abstract class IotHttpAbstractHandler implements Handler<RoutingContext> 
 
             // 2. 执行逻辑
             CommonResult<Object> result = handle0(context);
+            if (result == ASYNC_RESPONSE) { // 响应由子类异步写出
+                return;
+            }
             writeResponse(context, result);
         } catch (ServiceException e) {
             // 已知异常，返回对应的错误码和错误信息
@@ -99,7 +107,15 @@ public abstract class IotHttpAbstractHandler implements Handler<RoutingContext> 
 
     // ========== 序列化相关方法 ==========
 
-    protected static  <T> T deserializeRequest(RoutingContext context, Class<T> clazz) {
+    /**
+     * 解析请求体为指定类型：请求体为空时抛出参数错误
+     *
+     * @param context RoutingContext 对象
+     * @param clazz   目标类型
+     * @param <T>     目标类型泛型
+     * @return 解析后的对象
+     */
+    protected static <T> T deserializeRequest(RoutingContext context, Class<T> clazz) {
         byte[] body = context.body().buffer() != null ? context.body().buffer().getBytes() : null;
         if (ArrayUtil.isEmpty(body)) {
             throw invalidParamException("请求体不能为空");
@@ -111,6 +127,12 @@ public abstract class IotHttpAbstractHandler implements Handler<RoutingContext> 
         return JsonUtils.toJsonString(data);
     }
 
+    /**
+     * 写出 HTTP 响应：状态码固定为 200，业务结果由 JSON 里的 code 表达
+     *
+     * @param context RoutingContext 对象
+     * @param data    响应结果
+     */
     @SuppressWarnings("deprecation")
     public static void writeResponse(RoutingContext context, CommonResult<?> data) {
         context.response()

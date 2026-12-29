@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import javax.validation.constraints.NotEmpty;
 import javax.validation.constraints.NotNull;
 
-@Schema(description = "用户 APP - 社交快捷登录 Request VO，使用 code 授权码")
+@Schema(description = "用户 App - 社交快捷登录 Request VO，使用 code 授权码")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -30,5 +30,8 @@ public class AppAuthSocialLoginReqVO {
     @Schema(description = "state", requiredMode = Schema.RequiredMode.REQUIRED, example = "9b2ffbc1-7425-4155-9894-9d5c08541d62")
     @NotEmpty(message = "state 不能为空")
     private String state;
+
+    @Schema(description = "发起授权时的回调地址，网页授权换取令牌时需与其一致", example = "https://www.iocoder.cn/social-login")
+    private String redirectUri;
 
 }

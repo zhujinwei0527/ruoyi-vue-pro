@@ -38,13 +38,12 @@ public interface MesCalPlanMapper extends BaseMapperX<MesCalPlanDO> {
     default List<MesCalPlanDO> selectListByStatusAndDay(Integer status, LocalDate day) {
         return selectList(new LambdaQueryWrapperX<MesCalPlanDO>()
                 .eq(MesCalPlanDO::getStatus, status)
-                // TODO @AI：dayend 获取下？应该有方法，这样可以 le，更统一点；
                 .lt(MesCalPlanDO::getStartDate, day.plusDays(1).atStartOfDay())
                 .ge(MesCalPlanDO::getEndDate, day.atStartOfDay())
                 .orderByAsc(MesCalPlanDO::getId));
     }
 
-    default void updateWithShiftFieldCleanup(MesCalPlanDO plan, boolean clearShiftMethod, boolean clearShiftCount) {
+    default void updateForSave(MesCalPlanDO plan, boolean clearShiftMethod, boolean clearShiftCount) {
         update(plan, Wrappers.<MesCalPlanDO>lambdaUpdate()
                 .eq(MesCalPlanDO::getId, plan.getId())
                 .set(clearShiftMethod, MesCalPlanDO::getShiftMethod, null)

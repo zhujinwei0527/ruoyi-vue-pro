@@ -3,12 +3,14 @@ package cn.iocoder.yudao.module.mes.service.dv.repair;
 import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.module.mes.controller.admin.dv.repair.vo.MesDvRepairConfirmReqVO;
 import cn.iocoder.yudao.module.mes.controller.admin.dv.repair.vo.MesDvRepairPageReqVO;
 import cn.iocoder.yudao.module.mes.controller.admin.dv.repair.vo.MesDvRepairSaveReqVO;
 import cn.iocoder.yudao.module.mes.dal.dataobject.dv.repair.MesDvRepairDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.dv.repair.MesDvRepairMapper;
 import cn.iocoder.yudao.module.mes.enums.dv.MesDvRepairStatusEnum;
 import cn.iocoder.yudao.module.mes.service.dv.machinery.MesDvMachineryService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -69,20 +71,25 @@ public class MesDvRepairServiceImpl implements MesDvRepairService {
         // 删除
         repairMapper.deleteById(id);
         // 级联删除子表
-        repairLineService.deleteByRepairId(id);
+        repairLineService.deleteRepairLineByRepairId(id);
     }
 
     /**
      * 校验保存时的关联数据
      */
-    private void validateSaveData(MesDvRepairSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateSaveData(MesDvRepairSaveReqVO reqVO) {
         // 校验编码唯一
         validateCodeUnique(reqVO.getId(), reqVO.getCode());
         // 校验设备存在
         machineryService.validateMachineryExists(reqVO.getMachineryId());
     }
 
-    private void validateCodeUnique(Long id, String code) {
+    /**
+     * 校验维修工单编码唯一；编码为空时不校验
+     */
+    @VisibleForTesting
+    void validateCodeUnique(Long id, String code) {
         if (code == null) {
             return;
         }
@@ -144,7 +151,7 @@ public class MesDvRepairServiceImpl implements MesDvRepairService {
     }
 
     @Override
-    public void confirmRepair(cn.iocoder.yudao.module.mes.controller.admin.dv.repair.vo.MesDvRepairConfirmReqVO confirmReqVO) {
+    public void confirmRepair(MesDvRepairConfirmReqVO confirmReqVO) {
         // 1. 校验存在，且状态为维修中
         MesDvRepairDO repair = validateRepairExists(confirmReqVO.getId());
         if (ObjUtil.notEqual(MesDvRepairStatusEnum.CONFIRMED.getStatus(), repair.getStatus())) {

@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.erp.controller.admin.finance.vo.account.ErpAccoun
 import cn.iocoder.yudao.module.erp.controller.admin.finance.vo.account.ErpAccountSaveReqVO;
 import cn.iocoder.yudao.module.erp.dal.dataobject.finance.ErpAccountDO;
 import cn.iocoder.yudao.module.erp.dal.mysql.finance.ErpAccountMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -72,7 +73,13 @@ public class ErpAccountServiceImpl implements ErpAccountService {
         accountMapper.deleteById(id);
     }
 
-    private void validateAccountExists(Long id) {
+    /**
+     * 校验结算账户存在
+     *
+     * @param id 编号
+     */
+    @VisibleForTesting
+    void validateAccountExists(Long id) {
         if (accountMapper.selectById(id) == null) {
             throw exception(ACCOUNT_NOT_EXISTS);
         }
@@ -97,7 +104,7 @@ public class ErpAccountServiceImpl implements ErpAccountService {
 
     @Override
     public List<ErpAccountDO> getAccountListByStatus(Integer status) {
-        return accountMapper.selectListByStatus(status);
+        return status == null ? accountMapper.selectList() : accountMapper.selectListByStatus(status);
     }
 
     @Override

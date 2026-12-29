@@ -1,7 +1,7 @@
 package cn.iocoder.yudao.module.pms.service.pm.project;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.util.collection.CollectionUtils;
 import cn.iocoder.yudao.framework.common.util.number.NumberUtils;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
@@ -16,6 +16,7 @@ import cn.iocoder.yudao.module.system.api.permission.PermissionApi;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
 import cn.iocoder.yudao.module.system.enums.permission.RoleCodeEnum;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -136,7 +137,7 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
         // 2. 创建人作为项目拥有者，其余成员使用默认编辑级别
         List<PmsProjectMemberDO> members = convertList(userIds, userId -> new PmsProjectMemberDO()
                 .setProjectId(projectId).setUserId(userId)
-                .setLevel(ObjectUtil.equal(creatorId, userId) ? PmsProjectMemberLevelEnum.OWNER.getLevel() : PmsProjectMemberLevelEnum.WRITE.getLevel()));
+                .setLevel(ObjUtil.equals(creatorId, userId) ? PmsProjectMemberLevelEnum.OWNER.getLevel() : PmsProjectMemberLevelEnum.WRITE.getLevel()));
         projectMemberMapper.insertBatch(members);
     }
 
@@ -156,7 +157,7 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
         // 1.4 校验成员权限级别
         Long creatorId = NumberUtils.parseLong(project.getCreator());
         for (PmsProjectMemberSaveReqVO.Member member : saveReqVO.getMembers()) {
-            if (ObjectUtil.equal(creatorId, member.getUserId())) {
+            if (ObjUtil.equals(creatorId, member.getUserId())) {
                 throw exception(PROJECT_MEMBER_CREATOR_CANNOT_REMOVE);
             }
             if (PmsProjectMemberLevelEnum.isOwner(member.getLevel())) {
@@ -165,7 +166,7 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
         }
 
         // 2. 删除后按请求保存每名成员的权限级别
-        projectMemberMapper.deleteByProjectIdAndUserIds(saveReqVO.getProjectId(), userIds);
+        projectMemberMapper.deleteListByProjectIdAndUserIds(saveReqVO.getProjectId(), userIds);
         projectMemberMapper.insertBatch(convertList(saveReqVO.getMembers(), member ->
                 BeanUtils.toBean(member, PmsProjectMemberDO.class).setProjectId(saveReqVO.getProjectId())));
     }
@@ -180,7 +181,7 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
         if (member == null) {
             throw exception(PROJECT_MEMBER_NOT_EXISTS);
         }
-        if (ObjectUtil.equal(NumberUtils.parseLong(project.getCreator()), userId)
+        if (ObjUtil.equals(NumberUtils.parseLong(project.getCreator()), userId)
                 || PmsProjectMemberLevelEnum.isOwner(member.getLevel())) {
             throw exception(PROJECT_MEMBER_CREATOR_CANNOT_REMOVE);
         }
@@ -210,7 +211,7 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
 
     @Override
     public void deleteProjectMemberListByProjectId(Long projectId) {
-        projectMemberMapper.deleteByProjectId(projectId);
+        projectMemberMapper.deleteListByProjectId(projectId);
     }
 
     @Override
@@ -223,7 +224,7 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
         List<PmsProjectMemberDO> members = projectMemberMapper.selectListByProjectId(projectId);
         return convertList(members, member -> new PmsProjectMemberRespVO()
                 .setUserId(member.getUserId()).setLevel(member.getLevel())
-                .setCreatorStatus(ObjectUtil.equal(member.getUserId(), creatorId)));
+                .setCreatorStatus(ObjUtil.equals(member.getUserId(), creatorId)));
     }
 
     @Override
@@ -317,7 +318,8 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
      * @param userId 后台用户编号
      * @return 项目
      */
-    private PmsProjectDO validateProjectManager(Long projectId, Long userId) {
+    @VisibleForTesting
+    PmsProjectDO validateProjectManager(Long projectId, Long userId) {
         PmsProjectDO project = validateProjectReadable(projectId, userId);
         if (!hasProjectManagerPermission(projectId, userId)) {
             throw exception(PROJECT_ADMIN_REQUIRED);
@@ -341,7 +343,8 @@ public class PmsProjectMemberServiceImpl implements PmsProjectMemberService {
      * @param projectId 项目编号
      * @return 项目
      */
-    private PmsProjectDO validateProjectExists(Long projectId) {
+    @VisibleForTesting
+    PmsProjectDO validateProjectExists(Long projectId) {
         PmsProjectDO project = projectService.getProject(projectId);
         if (project == null) {
             throw exception(PROJECT_NOT_EXISTS);

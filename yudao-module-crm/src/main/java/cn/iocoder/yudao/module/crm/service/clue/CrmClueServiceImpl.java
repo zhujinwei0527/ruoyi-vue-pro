@@ -1,13 +1,11 @@
 package cn.iocoder.yudao.module.crm.service.clue;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.lang.Assert;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.crm.controller.admin.clue.vo.CrmCluePageReqVO;
 import cn.iocoder.yudao.module.crm.controller.admin.clue.vo.CrmClueSaveReqVO;
 import cn.iocoder.yudao.module.crm.controller.admin.clue.vo.CrmClueTransferReqVO;
-import cn.iocoder.yudao.module.crm.controller.admin.customer.vo.customer.CrmCustomerSaveReqVO;
 import cn.iocoder.yudao.module.crm.dal.dataobject.clue.CrmClueDO;
 import cn.iocoder.yudao.module.crm.dal.dataobject.followup.CrmFollowUpRecordDO;
 import cn.iocoder.yudao.module.crm.dal.mysql.clue.CrmClueMapper;
@@ -22,6 +20,7 @@ import cn.iocoder.yudao.module.crm.service.permission.CrmPermissionService;
 import cn.iocoder.yudao.module.crm.service.permission.bo.CrmPermissionCreateReqBO;
 import cn.iocoder.yudao.module.crm.service.permission.bo.CrmPermissionTransferReqBO;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.service.impl.DiffParseFunction;
 import com.mzt.logapi.starter.annotation.LogRecord;
@@ -94,7 +93,6 @@ public class CrmClueServiceImpl implements CrmClueService {
             success = CRM_CLUE_UPDATE_SUCCESS)
     @CrmPermission(bizType = CrmBizTypeEnum.CRM_CLUE, bizId = "#updateReqVO.id", level = CrmPermissionLevelEnum.OWNER)
     public void updateClue(CrmClueSaveReqVO updateReqVO) {
-        Assert.notNull(updateReqVO.getId(), "线索编号不能为空");
         // 1.1 校验线索是否存在
         CrmClueDO oldClue = validateClueExists(updateReqVO.getId());
         // 1.2 校验关联数据
@@ -110,8 +108,14 @@ public class CrmClueServiceImpl implements CrmClueService {
         LogRecordContext.putVariable("clueName", oldClue.getName());
     }
 
-    private void validateRelationDataExists(CrmClueSaveReqVO reqVO) {
-        // 校验负责人
+    /**
+     * 校验关联的数据都存在
+     *
+     * @param reqVO 新增/更新请求 VO
+     */
+    @VisibleForTesting
+    void validateRelationDataExists(CrmClueSaveReqVO reqVO) {
+        // 校验负责人存在
         if (Objects.nonNull(reqVO.getOwnerUserId()) &&
                 Objects.isNull(adminUserApi.getUser(reqVO.getOwnerUserId()))) {
             throw exception(USER_NOT_EXISTS);
@@ -123,10 +127,10 @@ public class CrmClueServiceImpl implements CrmClueService {
             success = CRM_CLUE_FOLLOW_UP_SUCCESS)
     @CrmPermission(bizType = CrmBizTypeEnum.CRM_CLUE, bizId = "#id", level = CrmPermissionLevelEnum.WRITE)
     public void updateClueFollowUp(Long id, LocalDateTime contactNextTime, String contactLastContent) {
-        // 校验线索是否存在
+        // 1. 校验线索是否存在
         CrmClueDO oldClue = validateClueExists(id);
 
-        // 更新线索
+        // 2. 更新线索
         clueMapper.updateById(new CrmClueDO().setId(id).setFollowUpStatus(true).setContactNextTime(contactNextTime)
                 .setContactLastTime(LocalDateTime.now()).setContactLastContent(contactLastContent));
 
@@ -147,7 +151,7 @@ public class CrmClueServiceImpl implements CrmClueService {
         clueMapper.deleteById(id);
 
         // 3. 删除数据权限
-        crmPermissionService.deletePermission(CrmBizTypeEnum.CRM_CLUE.getType(), id);
+        crmPermissionService.deletePermissionByBiz(CrmBizTypeEnum.CRM_CLUE.getType(), id);
 
         // 4. 删除跟进
         followUpRecordService.deleteFollowUpRecordByBiz(CrmBizTypeEnum.CRM_CLUE.getType(), id);
@@ -162,7 +166,7 @@ public class CrmClueServiceImpl implements CrmClueService {
             success = CRM_CLUE_TRANSFER_SUCCESS)
     @CrmPermission(bizType = CrmBizTypeEnum.CRM_CLUE, bizId = "#reqVO.id", level = CrmPermissionLevelEnum.OWNER)
     public void transferClue(CrmClueTransferReqVO reqVO, Long userId) {
-        // 1 校验线索是否存在
+        // 1. 校验线索是否存在
         CrmClueDO clue = validateClueExists(reqVO.getId());
 
         // 2.1 数据权限转移
@@ -181,22 +185,22 @@ public class CrmClueServiceImpl implements CrmClueService {
             success = CRM_CLUE_TRANSLATE_SUCCESS)
     @CrmPermission(bizType = CrmBizTypeEnum.CRM_CLUE, bizId = "#id", level = CrmPermissionLevelEnum.OWNER)
     public void transformClue(Long id, Long userId) {
-        // 1.1 校验线索都存在
+        // 1.1 校验线索存在
         CrmClueDO clue = validateClueExists(id);
-        // 1.2 存在已经转化的
+        // 1.2 校验线索未转化
         if (clue.getTransformStatus()) {
             throw exception(CLUE_TRANSFORM_FAIL_ALREADY);
         }
 
-        // 2.1 遍历线索(未转化的线索)，创建对应的客户
+        // 2.1 创建对应的客户
         Long customerId = customerService.createCustomer(BeanUtils.toBean(clue, CrmCustomerCreateReqBO.class), userId);
         // 2.2 更新线索
         clueMapper.updateById(new CrmClueDO().setId(id).setTransformStatus(Boolean.TRUE).setCustomerId(customerId));
         // 2.3 复制跟进记录
-        List<CrmFollowUpRecordDO> followUpRecords = followUpRecordService.getFollowUpRecordByBiz(
+        List<CrmFollowUpRecordDO> followUpRecords = followUpRecordService.getFollowUpRecordListByBiz(
                 CrmBizTypeEnum.CRM_CLUE.getType(), singleton(clue.getId()));
         if (CollUtil.isNotEmpty(followUpRecords)) {
-            followUpRecordService.createFollowUpRecordBatch(convertList(followUpRecords, record ->
+            followUpRecordService.createFollowUpRecordList(convertList(followUpRecords, record ->
                     BeanUtils.toBean(record, CrmFollowUpCreateReqBO.class)
                             .setBizType(CrmBizTypeEnum.CRM_CUSTOMER.getType()).setBizId(customerId)));
         }
@@ -205,12 +209,19 @@ public class CrmClueServiceImpl implements CrmClueService {
         LogRecordContext.putVariable("clueName", clue.getName());
     }
 
-    private CrmClueDO validateClueExists(Long id) {
-        CrmClueDO crmClueDO = clueMapper.selectById(id);
-        if (crmClueDO == null) {
+    /**
+     * 校验线索存在
+     *
+     * @param id 线索编号
+     * @return 线索
+     */
+    @VisibleForTesting
+    CrmClueDO validateClueExists(Long id) {
+        CrmClueDO clue = clueMapper.selectById(id);
+        if (clue == null) {
             throw exception(CLUE_NOT_EXISTS);
         }
-        return crmClueDO;
+        return clue;
     }
 
     @Override

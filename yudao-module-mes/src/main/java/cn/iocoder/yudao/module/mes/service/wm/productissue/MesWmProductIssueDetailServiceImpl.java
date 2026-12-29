@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.mes.dal.mysql.wm.productissue.MesWmProductIssueDe
 import cn.iocoder.yudao.module.mes.enums.wm.MesWmProductIssueStatusEnum;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseAreaService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -32,10 +33,10 @@ public class MesWmProductIssueDetailServiceImpl implements MesWmProductIssueDeta
     private MesWmProductIssueDetailMapper issueDetailMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmProductIssueService issueService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmProductIssueLineService issueLineService;
     @Resource
     private MesWmWarehouseAreaService warehouseAreaService;
@@ -75,7 +76,7 @@ public class MesWmProductIssueDetailServiceImpl implements MesWmProductIssueDeta
         // 校验主单状态为草稿或待拣货（允许在拣货模式删除明细）
         MesWmProductIssueLineDO line = issueLineService.validateProductIssueLineExists(detail.getLineId());
         MesWmProductIssueDO issue = issueService.validateProductIssueExists(line.getIssueId());
-        if (!ObjectUtils.equalsAny(issue.getStatus(),
+        if (ObjectUtils.notEqualsAny(issue.getStatus(),
                 MesWmProductIssueStatusEnum.PREPARE.getStatus(),
                 MesWmProductIssueStatusEnum.APPROVING.getStatus())) {
             throw exception(WM_PRODUCT_ISSUE_STATUS_INVALID);
@@ -110,7 +111,11 @@ public class MesWmProductIssueDetailServiceImpl implements MesWmProductIssueDeta
         issueDetailMapper.deleteByLineId(lineId);
     }
 
-    private void validateProductIssueDetailExists(Long id) {
+    /**
+     * 校验领料出库明细存在
+     */
+    @VisibleForTesting
+    void validateProductIssueDetailExists(Long id) {
         if (issueDetailMapper.selectById(id) == null) {
             throw exception(WM_PRODUCT_ISSUE_DETAIL_NOT_EXISTS);
         }
@@ -119,7 +124,8 @@ public class MesWmProductIssueDetailServiceImpl implements MesWmProductIssueDeta
     /**
      * 校验保存时的关联数据
      */
-    private void validateProductIssueDetailSaveData(MesWmProductIssueDetailSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateProductIssueDetailSaveData(MesWmProductIssueDetailSaveReqVO reqVO) {
         // 校验父数据存在
         MesWmProductIssueLineDO line = issueLineService.validateProductIssueLineExists(reqVO.getLineId());
         if (ObjUtil.notEqual(line.getIssueId(), reqVO.getIssueId())) {
@@ -144,7 +150,8 @@ public class MesWmProductIssueDetailServiceImpl implements MesWmProductIssueDeta
     /**
      * 校验明细物料与行物料一致
      */
-    private void validateDetailItemMatch(Long detailItemId, Long lineItemId) {
+    @VisibleForTesting
+    void validateDetailItemMatch(Long detailItemId, Long lineItemId) {
         if (ObjUtil.notEqual(detailItemId, lineItemId)) {
             throw exception(WM_PRODUCT_ISSUE_DETAIL_ITEM_MISMATCH);
         }

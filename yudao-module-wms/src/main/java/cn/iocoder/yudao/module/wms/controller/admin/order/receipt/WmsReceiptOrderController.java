@@ -32,7 +32,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -71,7 +78,7 @@ public class WmsReceiptOrderController {
     private AdminUserApi adminUserApi;
 
     @PostMapping("/create")
-    @Operation(summary = "创建入库单")
+    @Operation(summary = "新增入库单")
     @PreAuthorize("@ss.hasPermission('wms:receipt-order:create')")
     public CommonResult<Long> createReceiptOrder(@Valid @RequestBody WmsReceiptOrderSaveReqVO createReqVO) {
         return success(receiptOrderService.createReceiptOrder(createReqVO));
@@ -95,7 +102,7 @@ public class WmsReceiptOrderController {
     }
 
     @PutMapping("/complete")
-    @Operation(summary = "完成入库")
+    @Operation(summary = "完成入库单")
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('wms:receipt-order:complete')")
     public CommonResult<Boolean> completeReceiptOrder(@RequestParam("id") Long id) {
@@ -113,7 +120,7 @@ public class WmsReceiptOrderController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得入库单")
+    @Operation(summary = "查询入库单")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('wms:receipt-order:query')")
     public CommonResult<WmsReceiptOrderRespVO> getReceiptOrder(@RequestParam("id") Long id) {
@@ -122,7 +129,7 @@ public class WmsReceiptOrderController {
             return success(null);
         }
         // 获得入库单的明细列表
-        List<WmsReceiptOrderDetailDO> detailList = receiptOrderDetailService.getReceiptOrderDetailList(id);
+        List<WmsReceiptOrderDetailDO> detailList = receiptOrderDetailService.getReceiptOrderDetailListByOrderId(id);
         // 拼接结果返回
         WmsReceiptOrderRespVO respVO = buildReceiptOrderRespVO(order)
                 .setDetails(buildReceiptOrderDetailRespVOList(detailList));
@@ -130,7 +137,7 @@ public class WmsReceiptOrderController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得入库单分页")
+    @Operation(summary = "查询入库单分页")
     @PreAuthorize("@ss.hasPermission('wms:receipt-order:query')")
     public CommonResult<PageResult<WmsReceiptOrderRespVO>> getReceiptOrderPage(@Valid WmsReceiptOrderPageReqVO pageReqVO) {
         PageResult<WmsReceiptOrderDO> pageResult = receiptOrderService.getReceiptOrderPage(pageReqVO);
@@ -149,7 +156,7 @@ public class WmsReceiptOrderController {
                 buildReceiptOrderRespVOList(list));
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private WmsReceiptOrderRespVO buildReceiptOrderRespVO(WmsReceiptOrderDO order) {
         if (order == null) {

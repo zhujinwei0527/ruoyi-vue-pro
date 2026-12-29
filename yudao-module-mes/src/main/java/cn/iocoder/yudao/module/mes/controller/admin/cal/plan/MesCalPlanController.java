@@ -16,7 +16,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -37,7 +44,7 @@ public class MesCalPlanController {
     private MesCalPlanService planService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建排班计划")
+    @Operation(summary = "新增排班计划")
     @PreAuthorize("@ss.hasPermission('mes:cal-plan:create')")
     public CommonResult<Long> createPlan(@Valid @RequestBody MesCalPlanSaveReqVO createReqVO) {
         return success(planService.createPlan(createReqVO));
@@ -70,7 +77,7 @@ public class MesCalPlanController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得排班计划")
+    @Operation(summary = "查询排班计划")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('mes:cal-plan:query')")
     public CommonResult<MesCalPlanRespVO> getPlan(@RequestParam("id") Long id) {
@@ -79,7 +86,7 @@ public class MesCalPlanController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得排班计划分页")
+    @Operation(summary = "查询排班计划分页")
     @PreAuthorize("@ss.hasPermission('mes:cal-plan:query')")
     public CommonResult<PageResult<MesCalPlanRespVO>> getPlanPage(@Valid MesCalPlanPageReqVO pageReqVO) {
         PageResult<MesCalPlanDO> pageResult = planService.getPlanPage(pageReqVO);

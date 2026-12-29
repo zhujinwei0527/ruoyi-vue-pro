@@ -85,7 +85,7 @@ public class IotBinarySerializer implements IotMessageSerializer {
             // 3. 构建完整消息
             return buildCompleteMessage(message, messageType, bodyData);
         } catch (Exception e) {
-            log.error("[encode][二进制消息编码失败，消息: {}]", message, e);
+            log.error("[serialize][message({}) 二进制消息编码失败]", message, e);
             throw new RuntimeException("二进制消息编码失败: " + e.getMessage(), e);
         }
     }
@@ -131,7 +131,7 @@ public class IotBinarySerializer implements IotMessageSerializer {
             // 7. 解析消息体
             return parseMessageBody(buffer, index, messageType, messageId, method);
         } catch (Exception e) {
-            log.error("[decode][二进制消息解码失败，数据长度: {}]", bytes.length, e);
+            log.error("[deserialize][length({}) 二进制消息解码失败]", bytes.length, e);
             throw new RuntimeException("二进制消息解码失败: " + e.getMessage(), e);
         }
     }
@@ -146,6 +146,9 @@ public class IotBinarySerializer implements IotMessageSerializer {
         return data != null && data.length >= 1 && data[0] == MAGIC_NUMBER;
     }
 
+    /**
+     * 确定消息类型：有 code 的是响应，否则是请求
+     */
     private byte determineMessageType(IotDeviceMessage message) {
         if (message.getCode() != null) {
             return RESPONSE;
@@ -153,6 +156,9 @@ public class IotBinarySerializer implements IotMessageSerializer {
         return REQUEST;
     }
 
+    /**
+     * 构建消息体：响应写 code + msg + data（JSON），请求只写 params（JSON）
+     */
     private byte[] buildMessageBody(IotDeviceMessage message, byte messageType) {
         Buffer bodyBuffer = Buffer.buffer();
         if (messageType == RESPONSE) {
@@ -176,6 +182,9 @@ public class IotBinarySerializer implements IotMessageSerializer {
         return bodyBuffer.getBytes();
     }
 
+    /**
+     * 构建完整消息：协议头、消息 ID（为空时生成）、方法名、消息体，最后回填消息总长度
+     */
     private byte[] buildCompleteMessage(IotDeviceMessage message, byte messageType, byte[] bodyData) {
         Buffer buffer = Buffer.buffer();
         // 1. 写入协议头部
@@ -202,6 +211,9 @@ public class IotBinarySerializer implements IotMessageSerializer {
         return buffer.getBytes();
     }
 
+    /**
+     * 解析消息体：没有消息体时只带消息 ID 和方法名；响应按 code + msg + data 解析，请求整体作为 params
+     */
     private IotDeviceMessage parseMessageBody(Buffer buffer, int startIndex, byte messageType,
                                               String messageId, String method) {
         if (startIndex >= buffer.length()) {
@@ -216,6 +228,9 @@ public class IotBinarySerializer implements IotMessageSerializer {
         }
     }
 
+    /**
+     * 解析响应消息体：code（4 字节）+ msg 长度（2 字节）+ msg + data（JSON）
+     */
     private IotDeviceMessage parseResponseMessage(Buffer buffer, int startIndex, String messageId, String method) {
         int index = startIndex;
 
@@ -238,6 +253,9 @@ public class IotBinarySerializer implements IotMessageSerializer {
         return IotDeviceMessage.of(messageId, method, null, data, code, msg);
     }
 
+    /**
+     * 解析 [startIndex, endIndex) 的 JSON：为空时返回 null，解析失败时返回原始字符串
+     */
     private Object parseJsonData(Buffer buffer, int startIndex, int endIndex) {
         if (startIndex >= endIndex) {
             return null;

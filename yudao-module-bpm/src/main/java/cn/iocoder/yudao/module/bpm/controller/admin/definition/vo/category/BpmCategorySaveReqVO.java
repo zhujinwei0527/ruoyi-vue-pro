@@ -12,7 +12,7 @@ import javax.validation.constraints.NotNull;
 @Data
 public class BpmCategorySaveReqVO {
 
-    @Schema(description = "分类编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "3167")
+    @Schema(description = "分类编号", example = "3167")
     private Long id;
 
     @Schema(description = "分类名", requiredMode = Schema.RequiredMode.REQUIRED, example = "王五")
@@ -26,12 +26,12 @@ public class BpmCategorySaveReqVO {
     @NotEmpty(message = "分类标志不能为空")
     private String code;
 
-    @Schema(description = "分类状态", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    @Schema(description = "分类状态，参见 CommonStatusEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @NotNull(message = "分类状态不能为空")
     @InEnum(CommonStatusEnum.class)
     private Integer status;
 
-    @Schema(description = "分类排序", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "分类排序", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @NotNull(message = "分类排序不能为空")
     private Integer sort;
 

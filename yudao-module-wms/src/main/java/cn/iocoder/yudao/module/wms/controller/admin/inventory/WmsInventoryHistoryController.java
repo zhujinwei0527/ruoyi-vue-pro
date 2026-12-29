@@ -48,7 +48,7 @@ public class WmsInventoryHistoryController {
     private WmsWarehouseService warehouseService;
 
     @GetMapping("/page")
-    @Operation(summary = "获得库存流水分页")
+    @Operation(summary = "查询库存流水分页")
     @PreAuthorize("@ss.hasPermission('wms:inventory-history:query')")
     public CommonResult<PageResult<WmsInventoryHistoryRespVO>> getInventoryHistoryPage(
             @Valid WmsInventoryHistoryPageReqVO pageReqVO) {
@@ -56,7 +56,7 @@ public class WmsInventoryHistoryController {
         return success(new PageResult<>(buildInventoryHistoryRespVOList(pageResult.getList()), pageResult.getTotal()));
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private List<WmsInventoryHistoryRespVO> buildInventoryHistoryRespVOList(List<WmsInventoryHistoryDO> list) {
         if (CollUtil.isEmpty(list)) {

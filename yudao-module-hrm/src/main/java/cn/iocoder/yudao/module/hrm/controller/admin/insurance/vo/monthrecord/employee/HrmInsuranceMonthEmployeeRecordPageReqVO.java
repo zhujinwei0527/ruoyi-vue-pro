@@ -6,11 +6,9 @@ import cn.iocoder.yudao.module.hrm.enums.insurance.employee.HrmInsuranceEmployee
 import io.swagger.v3.oas.annotations.media.Schema;
 import javax.validation.constraints.NotNull;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 @Schema(description = "管理后台 - HRM 员工月度社保分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class HrmInsuranceMonthEmployeeRecordPageReqVO extends PageParam {
 
     @Schema(description = "月度社保表编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "1024")
@@ -29,7 +27,7 @@ public class HrmInsuranceMonthEmployeeRecordPageReqVO extends PageParam {
     @Schema(description = "参保地区编号", example = "440300")
     private Integer areaId;
 
-    @Schema(description = "参保状态", example = "1")
+    @Schema(description = "参保状态，参见 HrmInsuranceEmployeeStatusEnum 枚举", example = "1")
     @InEnum(value = HrmInsuranceEmployeeStatusEnum.class, message = "参保状态必须是 {value}")
     private Integer status;
 

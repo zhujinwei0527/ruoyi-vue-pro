@@ -12,22 +12,20 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 优惠劵模板 DO
+ * 优惠券模板 DO
  *
- * 当用户领取时，会生成 {@link CouponDO} 优惠劵
+ * 当用户领取时，会生成 {@link CouponDO} 优惠券
  *
  * @author 芋道源码
  */
 @TableName(value = "promotion_coupon_template", autoResultMap = true)
 @KeySequence("promotion_coupon_template_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class CouponTemplateDO extends BaseDO {
 
     /**
@@ -46,19 +44,19 @@ public class CouponTemplateDO extends BaseDO {
     @TableId
     private Long id;
     /**
-     * 优惠劵名
+     * 优惠券名
      */
     private String name;
     /**
      * 优惠券说明
      */
     private String description;
+    // TODO 芋艿：要不要改成 3 个状态？？
     /**
      * 状态
      *
      * 枚举 {@link CommonStatusEnum}
      */
-    // TODO 芋艿：要不要改成 3 个状态？？
     private Integer status;
 
     // ========== 基本信息 END ==========

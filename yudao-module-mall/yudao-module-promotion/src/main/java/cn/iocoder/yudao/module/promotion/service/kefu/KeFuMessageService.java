@@ -2,7 +2,7 @@ package cn.iocoder.yudao.module.promotion.service.kefu;
 
 import cn.iocoder.yudao.module.promotion.controller.admin.kefu.vo.message.KeFuMessageListReqVO;
 import cn.iocoder.yudao.module.promotion.controller.admin.kefu.vo.message.KeFuMessageSendReqVO;
-import cn.iocoder.yudao.module.promotion.controller.app.kefu.vo.message.AppKeFuMessagePageReqVO;
+import cn.iocoder.yudao.module.promotion.controller.app.kefu.vo.message.AppKeFuMessageListReqVO;
 import cn.iocoder.yudao.module.promotion.controller.app.kefu.vo.message.AppKeFuMessageSendReqVO;
 import cn.iocoder.yudao.module.promotion.dal.dataobject.kefu.KeFuMessageDO;
 
@@ -34,7 +34,9 @@ public interface KeFuMessageService {
     Long sendKefuMessage(AppKeFuMessageSendReqVO sendReqVO);
 
     /**
-     * 【管理员】更新消息已读状态
+     * 更新消息已读状态
+     *
+     * 管理员、会员共用：把会话中对方发送的未读消息标记为已读。会员调用时，会校验会话属于该用户
      *
      * @param conversationId 会话编号
      * @param userId         用户编号
@@ -43,20 +45,22 @@ public interface KeFuMessageService {
     void updateKeFuMessageReadStatus(Long conversationId, Long userId, Integer userType);
 
     /**
-     * 获得客服消息分页
+     * 【管理员】查询客服消息列表
      *
-     * @param pageReqVO 分页查询
-     * @return 客服消息分页
+     * @param listReqVO 列表查询
+     * @return 客服消息列表
      */
-    List<KeFuMessageDO> getKeFuMessageList(KeFuMessageListReqVO pageReqVO);
+    List<KeFuMessageDO> getKeFuMessageList(KeFuMessageListReqVO listReqVO);
 
     /**
-     * 【会员】获得客服消息分页
+     * 【会员】查询客服消息列表
      *
-     * @param pageReqVO 请求
+     * 只查询该用户自己的会话，忽略请求里的会话编号
+     *
+     * @param listReqVO 请求
      * @param userId    用户编号
-     * @return 客服消息分页
+     * @return 客服消息列表
      */
-    List<KeFuMessageDO> getKeFuMessageList(AppKeFuMessagePageReqVO pageReqVO, Long userId);
+    List<KeFuMessageDO> getKeFuMessageList(AppKeFuMessageListReqVO listReqVO, Long userId);
 
 }

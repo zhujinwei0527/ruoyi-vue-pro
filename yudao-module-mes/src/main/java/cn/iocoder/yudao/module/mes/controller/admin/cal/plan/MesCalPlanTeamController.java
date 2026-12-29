@@ -14,7 +14,13 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -23,6 +29,7 @@ import java.util.Map;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertList;
+import static cn.iocoder.yudao.framework.common.util.collection.MapUtils.findAndThen;
 
 @Tag(name = "管理后台 - MES 计划班组关联")
 @RestController
@@ -36,7 +43,7 @@ public class MesCalPlanTeamController {
     private MesCalTeamService teamService;
 
     @PostMapping("/create")
-    @Operation(summary = "创建计划班组关联")
+    @Operation(summary = "新增计划班组关联")
     @PreAuthorize("@ss.hasPermission('mes:cal-plan:update')")
     public CommonResult<Long> createPlanTeam(@Valid @RequestBody MesCalPlanTeamSaveReqVO createReqVO) {
         return success(planTeamService.createPlanTeam(createReqVO));
@@ -52,25 +59,20 @@ public class MesCalPlanTeamController {
     }
 
     @GetMapping("/list-by-plan")
-    @Operation(summary = "获得指定排班计划的班组列表")
+    @Operation(summary = "查询指定排班计划的班组列表")
     @Parameter(name = "planId", description = "排班计划编号", required = true)
     @PreAuthorize("@ss.hasPermission('mes:cal-plan:query')")
     public CommonResult<List<MesCalPlanTeamRespVO>> getPlanTeamListByPlan(@RequestParam("planId") Long planId) {
         List<MesCalPlanTeamDO> list = planTeamService.getPlanTeamListByPlanId(planId);
         List<MesCalPlanTeamRespVO> respList = BeanUtils.toBean(list, MesCalPlanTeamRespVO.class);
-        // 拼装班组编码/名称
-        // TODO @AI：if return
-        if (CollUtil.isNotEmpty(respList)) {
-            Map<Long, MesCalTeamDO> teamMap = teamService.getTeamMap(
-                    convertList(respList, MesCalPlanTeamRespVO::getTeamId));
-            respList.forEach(resp -> {
-                // TODO @AI：findand then
-                MesCalTeamDO team = teamMap.get(resp.getTeamId());
-                if (team != null) {
-                    resp.setTeamCode(team.getCode()).setTeamName(team.getName());
-                }
-            });
+        if (CollUtil.isEmpty(respList)) {
+            return success(respList);
         }
+        // 拼装班组编码/名称
+        Map<Long, MesCalTeamDO> teamMap = teamService.getTeamMap(
+                convertList(respList, MesCalPlanTeamRespVO::getTeamId));
+        respList.forEach(resp -> findAndThen(teamMap, resp.getTeamId(),
+                team -> resp.setTeamCode(team.getCode()).setTeamName(team.getName())));
         return success(respList);
     }
 

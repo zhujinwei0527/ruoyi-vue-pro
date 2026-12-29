@@ -12,6 +12,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.wm.salesnotice.MesWmSalesNotic
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.salesnotice.MesWmSalesNoticeLineMapper;
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
 import cn.iocoder.yudao.module.mes.service.wm.batch.MesWmBatchService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -34,7 +35,7 @@ public class MesWmSalesNoticeLineServiceImpl implements MesWmSalesNoticeLineServ
     private MesWmSalesNoticeLineMapper salesNoticeLineMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmSalesNoticeService salesNoticeService;
     @Resource
     private MesWmBatchService batchService;
@@ -117,7 +118,11 @@ public class MesWmSalesNoticeLineServiceImpl implements MesWmSalesNoticeLineServ
         return line;
     }
 
-    private void validateLineSaveData(MesWmSalesNoticeLineSaveReqVO reqVO) {
+    /**
+     * 校验发货通知单行的保存数据：通知单存在且为草稿；填了物料时，物料存在且启用
+     */
+    @VisibleForTesting
+    void validateLineSaveData(MesWmSalesNoticeLineSaveReqVO reqVO) {
         // 校验父单据存在且为草稿状态
         validateNoticeStatusDraft(reqVO.getNoticeId());
         // 校验物料存在
@@ -129,7 +134,8 @@ public class MesWmSalesNoticeLineServiceImpl implements MesWmSalesNoticeLineServ
     /**
      * 校验父发货通知单存在且为草稿状态
      */
-    private void validateNoticeStatusDraft(Long noticeId) {
+    @VisibleForTesting
+    void validateNoticeStatusDraft(Long noticeId) {
         MesWmSalesNoticeDO notice = salesNoticeService.getSalesNotice(noticeId);
         if (notice == null) {
             throw exception(WM_SALES_NOTICE_NOT_EXISTS);

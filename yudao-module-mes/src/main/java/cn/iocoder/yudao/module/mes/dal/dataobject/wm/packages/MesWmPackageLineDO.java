@@ -6,7 +6,10 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.pro.workorder.MesProWorkOrderD
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -19,13 +22,14 @@ import java.time.LocalDateTime;
 @TableName("mes_wm_package_line")
 @KeySequence("mes_wm_package_line_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class MesWmPackageLineDO extends BaseDO {
 
+    /**
+     * 编号
+     */
     @TableId
     private Long id;
     /**
@@ -48,7 +52,6 @@ public class MesWmPackageLineDO extends BaseDO {
      * 装箱数量
      */
     private BigDecimal quantity;
-    // DONE @芋艿：需要在确认下；
     /**
      * 生产工单 ID
      *

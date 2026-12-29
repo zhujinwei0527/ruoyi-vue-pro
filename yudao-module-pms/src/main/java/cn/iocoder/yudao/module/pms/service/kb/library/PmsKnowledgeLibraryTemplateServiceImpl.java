@@ -1,7 +1,7 @@
 package cn.iocoder.yudao.module.pms.service.kb.library;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
@@ -15,6 +15,7 @@ import cn.iocoder.yudao.module.pms.dal.mysql.kb.library.PmsKnowledgeLibraryTempl
 import cn.iocoder.yudao.module.pms.enums.kb.content.PmsKnowledgeDocumentTypeEnum;
 import cn.iocoder.yudao.module.pms.service.kb.content.PmsKnowledgeDocumentService;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -39,13 +40,14 @@ public class PmsKnowledgeLibraryTemplateServiceImpl implements PmsKnowledgeLibra
 
     @Resource
     private PmsKnowledgeLibraryTemplateMapper libraryTemplateMapper;
+
     @Resource
     private PmsKnowledgeDocumentService documentService;
 
     @Override
     public Long createLibraryTemplate(PmsKnowledgeLibraryTemplateSaveReqVO createReqVO) {
         // 1. 校验模板名称和文档配置
-        validateLibraryTemplateNameDuplicate(null, createReqVO.getName());
+        validateLibraryTemplateNameUnique(null, createReqVO.getName());
         validateLibraryTemplateDocuments(createReqVO.getDocuments());
 
         // 2. 创建知识库模板
@@ -59,7 +61,7 @@ public class PmsKnowledgeLibraryTemplateServiceImpl implements PmsKnowledgeLibra
     public void updateLibraryTemplate(PmsKnowledgeLibraryTemplateSaveReqVO updateReqVO) {
         // 1. 校验模板存在、名称和文档配置
         validateLibraryTemplateExists(updateReqVO.getId());
-        validateLibraryTemplateNameDuplicate(updateReqVO.getId(), updateReqVO.getName());
+        validateLibraryTemplateNameUnique(updateReqVO.getId(), updateReqVO.getName());
         validateLibraryTemplateDocuments(updateReqVO.getDocuments());
 
         // 2. 更新知识库模板
@@ -114,7 +116,14 @@ public class PmsKnowledgeLibraryTemplateServiceImpl implements PmsKnowledgeLibra
         }
     }
 
-    private PmsKnowledgeLibraryTemplateDO validateLibraryTemplateExists(Long id) {
+    /**
+     * 校验知识库模板存在
+     *
+     * @param id 模板编号
+     * @return 知识库模板
+     */
+    @VisibleForTesting
+    PmsKnowledgeLibraryTemplateDO validateLibraryTemplateExists(Long id) {
         PmsKnowledgeLibraryTemplateDO template = libraryTemplateMapper.selectById(id);
         if (template == null) {
             throw exception(KNOWLEDGE_LIBRARY_TEMPLATE_NOT_EXISTS);
@@ -128,7 +137,8 @@ public class PmsKnowledgeLibraryTemplateServiceImpl implements PmsKnowledgeLibra
      * @param id 模板编号
      * @param name 模板名称
      */
-    private void validateLibraryTemplateNameDuplicate(Long id, String name) {
+    @VisibleForTesting
+    void validateLibraryTemplateNameUnique(Long id, String name) {
         PmsKnowledgeLibraryTemplateDO template = libraryTemplateMapper.selectByName(name);
         if (template == null) {
             return;
@@ -137,12 +147,18 @@ public class PmsKnowledgeLibraryTemplateServiceImpl implements PmsKnowledgeLibra
         if (id == null) {
             throw exception(KNOWLEDGE_LIBRARY_TEMPLATE_NAME_DUPLICATE);
         }
-        if (ObjectUtil.notEqual(template.getId(), id)) {
+        if (ObjUtil.notEqual(template.getId(), id)) {
             throw exception(KNOWLEDGE_LIBRARY_TEMPLATE_NAME_DUPLICATE);
         }
     }
 
-    private void validateLibraryTemplateDocuments(List<PmsKnowledgeLibraryTemplateSaveReqVO.Document> documents) {
+    /**
+     * 校验模板文档：至少一篇，标题和内容不能为空，标题不能重复
+     *
+     * @param documents 模板文档列表
+     */
+    @VisibleForTesting
+    void validateLibraryTemplateDocuments(List<PmsKnowledgeLibraryTemplateSaveReqVO.Document> documents) {
         if (CollUtil.isEmpty(documents)) {
             throw exception(KNOWLEDGE_LIBRARY_TEMPLATE_INVALID);
         }

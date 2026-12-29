@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.fms.dal.mysql.config.FmsCurrencyMapper;
 import cn.iocoder.yudao.module.fms.enums.config.FmsCurrencyPresetEnum;
 import cn.iocoder.yudao.module.fms.service.config.FmsAccountSetService;
 import cn.iocoder.yudao.module.fms.service.config.FmsSubjectService;
+import com.google.common.annotations.VisibleForTesting;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import javax.annotation.Resource;
@@ -49,7 +50,7 @@ public class FmsCurrencyServiceImpl implements FmsCurrencyService {
     @Resource
     private FmsAccountSetService accountSetService;
     @Resource
-    @Lazy // 延迟加载，解决循环依赖的问题
+    @Lazy // 延迟，避免循环依赖报错
     private FmsSubjectService subjectService;
 
     @Override
@@ -157,7 +158,11 @@ public class FmsCurrencyServiceImpl implements FmsCurrencyService {
         return currencies;
     }
 
-    private FmsCurrencyDO validateCurrencyExists(Long accountSetId, Long id) {
+    /**
+     * 校验币别存在且属于指定账套
+     */
+    @VisibleForTesting
+    FmsCurrencyDO validateCurrencyExists(Long accountSetId, Long id) {
         FmsCurrencyDO currency = currencyMapper.selectByIdAndAccountSetId(id, accountSetId);
         if (currency == null) {
             throw exception(CURRENCY_NOT_EXISTS);
@@ -165,10 +170,15 @@ public class FmsCurrencyServiceImpl implements FmsCurrencyService {
         return currency;
     }
 
-    private void validateCurrencyCodeUnique(Long id, Long accountSetId, String code) {
+    /**
+     * 校验同一账套下币别编码唯一，id 为空表示新增
+     */
+    @VisibleForTesting
+    void validateCurrencyCodeUnique(Long id, Long accountSetId, String code) {
         FmsCurrencyDO currency = currencyMapper.selectByAccountSetIdAndCode(accountSetId, code);
         if (currency != null && ObjUtil.notEqual(currency.getId(), id)) {
             throw exception(CURRENCY_CODE_DUPLICATE);
         }
     }
+
 }

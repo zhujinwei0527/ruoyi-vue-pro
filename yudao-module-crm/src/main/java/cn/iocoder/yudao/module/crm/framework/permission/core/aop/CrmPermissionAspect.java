@@ -20,7 +20,12 @@ import org.aspectj.lang.annotation.Before;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.*;
@@ -28,7 +33,7 @@ import static cn.iocoder.yudao.framework.common.util.json.JsonUtils.toJsonString
 import static cn.iocoder.yudao.module.crm.enums.ErrorCodeConstants.CRM_PERMISSION_DENIED;
 
 /**
- * Crm 数据权限校验 AOP 切面
+ * CRM 数据权限校验 AOP 切面
  *
  * @author HUIHUI
  */
@@ -43,6 +48,12 @@ public class CrmPermissionAspect {
     @Resource
     private AdminUserApi adminUserApi;
 
+    /**
+     * 在标注 {@link CrmPermission} 的方法执行前，校验当前登录用户的数据权限
+     *
+     * @param joinPoint     切点
+     * @param crmPermission 数据权限注解
+     */
     @Before("@annotation(crmPermission)")
     public void doBefore(JoinPoint joinPoint, CrmPermission crmPermission) {
         // 对应 issue：https://github.com/YunaiV/ruoyi-vue-pro/pull/1221
@@ -73,6 +84,13 @@ public class CrmPermissionAspect {
         bizIds.forEach(bizId -> validatePermission(bizType, multiMap.get(bizId), permissionLevel));
     }
 
+    /**
+     * 校验当前登录用户，对单个数据是否有指定级别的权限
+     *
+     * @param bizType         数据类型
+     * @param bizPermissions  该数据的全部数据权限；没有时为空
+     * @param permissionLevel 需要的权限级别
+     */
     private void validatePermission(Integer bizType, List<CrmPermissionDO> bizPermissions, Integer permissionLevel) {
         // 1. 如果是超级管理员则直接通过
         if (CrmPermissionUtils.isCrmAdmin()) {
@@ -93,7 +111,7 @@ public class CrmPermissionAspect {
             }
         }
 
-        // 2. 只考虑自的身权限
+        // 2. 只考虑自身的权限
         Long userId = getUserId();
         CrmPermissionDO userPermission = CollUtil.findOne(bizPermissions, permission -> ObjUtil.equal(permission.getUserId(), userId));
         if (userPermission != null) {
@@ -113,7 +131,7 @@ public class CrmPermissionAspect {
         }
 
         // 4. 没有权限，抛出异常
-        log.info("[doBefore][userId({}) 要求权限({}) 实际权限({}) 数据校验错误]", // 打个 info 日志，方便后续排查问题、审计
+        log.info("[validatePermission][userId({}) 要求权限({}) 实际权限({}) 数据校验错误]", // 打个 info 日志，方便后续排查问题、审计
                 userId, permissionLevel, toJsonString(userPermission));
         throw exception(CRM_PERMISSION_DENIED, CrmBizTypeEnum.getNameByType(bizType));
     }
@@ -121,8 +139,8 @@ public class CrmPermissionAspect {
     /**
      * 校验用户权限是否有效
      *
-     * @param userPermission   用户拥有的权限
-     * @param permissionLevel  需要的权限级别
+     * @param userPermission  用户拥有的权限
+     * @param permissionLevel 需要的权限级别
      * @return 是否有效
      */
     @SuppressWarnings("RedundantIfStatement")
@@ -156,6 +174,13 @@ public class CrmPermissionAspect {
         return WebFrameworkUtils.getLoginUserId();
     }
 
+    /**
+     * 解析注解上的 Spring EL 表达式
+     *
+     * @param joinPoint     切点
+     * @param crmPermission 数据权限注解
+     * @return key 表达式，value 表达式的值
+     */
     private static Map<String, Object> parseExpressions(JoinPoint joinPoint, CrmPermission crmPermission) {
         // 1. 需要解析的表达式
         List<String> expressionStrings = new ArrayList<>(2);

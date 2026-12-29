@@ -26,9 +26,15 @@ import cn.iocoder.yudao.module.trade.framework.delivery.core.client.dto.ExpressT
 import cn.iocoder.yudao.module.trade.service.delivery.DeliveryExpressService;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
-import java.util.*;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
@@ -41,10 +47,8 @@ import static cn.iocoder.yudao.module.trade.enums.ErrorCodeConstants.ORDER_NOT_F
  * @author 芋道源码
  */
 @Service
+@Validated
 public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
-
-    @Resource
-    private ExpressClientFactory expressClientFactory;
 
     @Resource
     private TradeOrderMapper tradeOrderMapper;
@@ -56,6 +60,9 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
 
     @Resource
     private MemberUserApi memberUserApi;
+
+    @Resource
+    private ExpressClientFactory expressClientFactory;
 
     // =================== Order ===================
 
@@ -75,8 +82,13 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
     }
 
     @Override
-    public TradeOrderDO getOrderByUserIdAndStatusAndCombination(Long userId, Long combinationActivityId, Integer status) {
+    public TradeOrderDO getOrderByUserIdAndCombinationActivityIdAndStatus(Long userId, Long combinationActivityId, Integer status) {
         return tradeOrderMapper.selectByUserIdAndCombinationActivityIdAndStatus(userId, combinationActivityId, status);
+    }
+
+    @Override
+    public TradeOrderDO getOrderByPickUpVerifyCode(String pickUpVerifyCode) {
+        return tradeOrderMapper.selectByPickUpVerifyCode(pickUpVerifyCode);
     }
 
     @Override
@@ -88,17 +100,23 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
     }
 
     @Override
-    public PageResult<TradeOrderDO> getOrderPage(TradeOrderPageReqVO reqVO) {
+    public PageResult<TradeOrderDO> getOrderPage(TradeOrderPageReqVO pageReqVO) {
         // 根据用户查询条件构建用户编号列表
-        Set<Long> userIds = buildQueryConditionUserIds(reqVO);
+        Set<Long> userIds = buildQueryConditionUserIds(pageReqVO);
         if (userIds == null) { // 没查询到用户，说明肯定也没他的订单
             return PageResult.empty();
         }
 
         // 分页查询
-        return tradeOrderMapper.selectPage(reqVO, userIds);
+        return tradeOrderMapper.selectPage(pageReqVO, userIds);
     }
 
+    /**
+     * 根据用户手机、昵称的查询条件，构建用户编号集合
+     *
+     * @param reqVO 分页请求
+     * @return 用户编号集合。没有用户条件时返回空集合，表示不按用户筛选；有用户条件但查不到用户时返回 null，表示结果一定为空
+     */
     private Set<Long> buildQueryConditionUserIds(TradeOrderPageReqVO reqVO) {
         // 获得 userId 相关的查询
         Set<Long> userIds = new HashSet<>();
@@ -121,15 +139,16 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
 
     @Override
     public TradeOrderSummaryRespVO getOrderSummary(TradeOrderPageReqVO reqVO) {
+        TradeOrderSummaryRespVO vo = new TradeOrderSummaryRespVO().setOrderCount(0L).setOrderPayPrice(0L)
+                .setAfterSaleCount(0L).setAfterSalePrice(0L);
         // 根据用户查询条件构建用户编号列表
         Set<Long> userIds = buildQueryConditionUserIds(reqVO);
         if (userIds == null) { // 没查询到用户，说明肯定也没他的订单
-            return new TradeOrderSummaryRespVO();
+            return vo;
         }
-        // 查询每个售后状态对应的数量、金额
-        List<Map<String, Object>> list = tradeOrderMapper.selectOrderSummaryGroupByRefundStatus(reqVO, userIds);
 
-        TradeOrderSummaryRespVO vo = new TradeOrderSummaryRespVO().setAfterSaleCount(0L).setAfterSalePrice(0L);
+        // 查询已支付订单中，每个退款状态对应的数量、金额
+        List<Map<String, Object>> list = tradeOrderMapper.selectOrderSummaryGroupByRefundStatus(reqVO, userIds);
         for (Map<String, Object> map : list) {
             Long count = MapUtil.getLong(map, "count", 0L);
             Long price = MapUtil.getLong(map, "price", 0L);
@@ -144,13 +163,13 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
     }
 
     @Override
-    public PageResult<TradeOrderDO> getOrderPage(Long userId, AppTradeOrderPageReqVO reqVO) {
-        return tradeOrderMapper.selectPage(reqVO, userId);
+    public PageResult<TradeOrderDO> getOrderPage(Long userId, AppTradeOrderPageReqVO pageReqVO) {
+        return tradeOrderMapper.selectPage(pageReqVO, userId);
     }
 
     @Override
     public Long getOrderCount(Long userId, Integer status, Boolean commentStatus) {
-        return tradeOrderMapper.selectCountByUserIdAndStatus(userId, status, commentStatus);
+        return tradeOrderMapper.selectCountByUserIdAndStatusAndCommentStatus(userId, status, commentStatus);
     }
 
     @Override
@@ -184,14 +203,14 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
             return 0;
         }
         // 获得订单项列表
-        return tradeOrderItemMapper.selectProductSumByOrderId(convertSet(orders, TradeOrderDO::getId));
+        return tradeOrderItemMapper.selectSumCountByOrderIds(convertSet(orders, TradeOrderDO::getId));
     }
 
     /**
-     * 获得订单的物流轨迹
+     * 查询交易订单的物流轨迹列表
      *
-     * @param order 订单
-     * @return 物流轨迹
+     * @param order 交易订单
+     * @return 物流轨迹列表
      */
     private List<ExpressTrackRespDTO> getExpressTrackList(TradeOrderDO order) {
         if (order.getLogisticsId() == null) {
@@ -241,11 +260,11 @@ public class TradeOrderQueryServiceImpl implements TradeOrderQueryService {
     }
 
     @Override
-    public List<TradeOrderItemDO> getOrderItemListByOrderId(Collection<Long> orderIds) {
+    public List<TradeOrderItemDO> getOrderItemListByOrderIds(Collection<Long> orderIds) {
         if (CollUtil.isEmpty(orderIds)) {
             return Collections.emptyList();
         }
-        return tradeOrderItemMapper.selectListByOrderId(orderIds);
+        return tradeOrderItemMapper.selectListByOrderIds(orderIds);
     }
 
     /**

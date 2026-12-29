@@ -22,13 +22,20 @@ import cn.iocoder.yudao.module.mes.enums.wm.BarcodeBizTypeEnum;
 import cn.iocoder.yudao.module.mes.service.md.unitmeasure.MesMdUnitMeasureService;
 import cn.iocoder.yudao.module.mes.service.md.autocode.MesMdAutoCodeRecordService;
 import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
@@ -94,15 +101,19 @@ public class MesMdItemServiceImpl implements MesMdItemService {
         itemMapper.updateById(updateObj);
     }
 
-    private void validateItemSaveData(MesMdItemSaveReqVO reqVO) {
+    /**
+     * 校验物料的保存数据：编码、名称唯一，物料分类存在、启用且是叶子分类，计量单位存在且启用
+     */
+    @VisibleForTesting
+    void validateItemSaveData(MesMdItemSaveReqVO reqVO) {
         // 校验物料编码的唯一性
         validateItemCodeUnique(reqVO.getId(), reqVO.getCode());
         // 校验物料名称的唯一性
         validateItemNameUnique(reqVO.getId(), reqVO.getName());
-        // 校验物料分类存在
-        validateItemTypeExists(reqVO.getItemTypeId());
-        // 校验计量单位存在
-        validateUnitMeasureExists(reqVO.getUnitMeasureId());
+        // 校验物料分类
+        validateItemTypeLeaf(reqVO.getItemTypeId());
+        // 校验计量单位
+        unitMeasureService.validateUnitMeasureExistsAndEnable(reqVO.getUnitMeasureId());
     }
 
     @Override
@@ -157,13 +168,17 @@ public class MesMdItemServiceImpl implements MesMdItemService {
     @Override
     public MesMdItemDO validateItemExistsAndEnable(Long id) {
         MesMdItemDO item = validateItemExists(id);
-        if (ObjUtil.notEqual(CommonStatusEnum.ENABLE.getStatus(), item.getStatus())) {
+        if (CommonStatusEnum.isDisable(item.getStatus())) {
             throw exception(MD_ITEM_IS_DISABLE);
         }
         return item;
     }
 
-    private void validateItemCodeUnique(Long id, String code) {
+    /**
+     * 校验物料产品编码唯一
+     */
+    @VisibleForTesting
+    void validateItemCodeUnique(Long id, String code) {
         MesMdItemDO item = itemMapper.selectByCode(code);
         if (item == null) {
             return;
@@ -173,7 +188,11 @@ public class MesMdItemServiceImpl implements MesMdItemService {
         }
     }
 
-    private void validateItemNameUnique(Long id, String name) {
+    /**
+     * 校验物料产品名称唯一
+     */
+    @VisibleForTesting
+    void validateItemNameUnique(Long id, String name) {
         MesMdItemDO item = itemMapper.selectByName(name);
         if (item == null) {
             return;
@@ -183,20 +202,17 @@ public class MesMdItemServiceImpl implements MesMdItemService {
         }
     }
 
-    private void validateItemTypeExists(Long itemTypeId) {
-        if (itemTypeService.getItemType(itemTypeId) == null) {
-            throw exception(MD_ITEM_TYPE_NOT_EXISTS);
-        }
+    /**
+     * 校验物料分类存在、启用，且是叶子分类（没有子分类）
+     */
+    @VisibleForTesting
+    void validateItemTypeLeaf(Long itemTypeId) {
+        // 校验分类存在且启用
+        itemTypeService.validateItemTypeExistsAndEnable(itemTypeId);
         // 校验必须是叶子分类（没有子分类）
-        List<MesMdItemTypeDO> children = itemTypeService.getItemTypeChildrenList(itemTypeId);
+        List<MesMdItemTypeDO> children = itemTypeService.getChildItemTypeList(itemTypeId);
         if (CollUtil.isNotEmpty(children)) {
             throw exception(MD_ITEM_TYPE_NOT_LEAF);
-        }
-    }
-
-    private void validateUnitMeasureExists(Long unitMeasureId) {
-        if (unitMeasureService.getUnitMeasure(unitMeasureId) == null) {
-            throw exception(MD_UNIT_MEASURE_NOT_EXISTS);
         }
     }
 
@@ -213,7 +229,8 @@ public class MesMdItemServiceImpl implements MesMdItemService {
     /**
      * 如果启用了批次管理且状态为开启，校验批次属性配置是否存在且至少一个属性为 true
      */
-    private void validateBatchConfigExists(Long itemId) {
+    @VisibleForTesting
+    void validateBatchConfigExists(Long itemId) {
         MesMdItemBatchConfigDO config = itemBatchConfigService.getItemBatchConfigByItemId(itemId);
         if (config == null) {
             throw exception(MD_ITEM_BATCH_CONFIG_NOT_EXISTS);
@@ -249,7 +266,7 @@ public class MesMdItemServiceImpl implements MesMdItemService {
         if (pageReqVO.getItemTypeId() != null) {
             itemTypeIds = new HashSet<>();
             itemTypeIds.add(pageReqVO.getItemTypeId());
-            List<MesMdItemTypeDO> children = itemTypeService.getItemTypeChildrenList(pageReqVO.getItemTypeId());
+            List<MesMdItemTypeDO> children = itemTypeService.getChildItemTypeList(pageReqVO.getItemTypeId());
             itemTypeIds.addAll(convertSet(children, MesMdItemTypeDO::getId));
         }
         // 分页查询
@@ -313,50 +330,45 @@ public class MesMdItemServiceImpl implements MesMdItemService {
                 respVO.getFailureCodes().put(key, "物料分类编号不能为空");
                 return;
             }
-            // 2.2 校验分类是否存在
+            // 2.2 校验是否支持更新
+            MesMdItemDO existItem = itemMapper.selectByCode(importItem.getCode());
+            if (existItem != null && !updateSupport) {
+                respVO.getFailureCodes().put(key, "物料编码已存在");
+                return;
+            }
+            // 2.3 校验分类、单位、名称
             try {
-                validateItemTypeExists(importItem.getItemTypeId());
+                validateItemTypeLeaf(importItem.getItemTypeId());
+                // 单位已按编码查出，直接校验状态
+                if (CommonStatusEnum.isDisable(unitMeasure.getStatus())) {
+                    throw exception(MD_UNIT_MEASURE_IS_DISABLE);
+                }
+                validateItemNameUnique(existItem != null ? existItem.getId() : null, importItem.getName());
             } catch (ServiceException ex) {
                 respVO.getFailureCodes().put(key, ex.getMessage());
                 return;
             }
 
-            // 2.3 判断：创建 or 更新
-            MesMdItemDO existItem = itemMapper.selectByCode(importItem.getCode());
+            // 2.4 判断：创建 or 更新
             if (existItem == null) {
-                // 2.3.1 创建
-                try {
-                    validateItemNameUnique(null, importItem.getName());
-                } catch (ServiceException ex) {
-                    respVO.getFailureCodes().put(key, ex.getMessage());
-                    return;
-                }
-                MesMdItemDO item = BeanUtils.toBean(importItem, MesMdItemDO.class);
-                item.setUnitMeasureId(unitMeasure.getId());
-                item.setStatus(CommonStatusEnum.DISABLE.getStatus()); // 默认禁用。信息完成后，再启用
+                // 2.4.1 创建
+                MesMdItemDO item = BeanUtils.toBean(importItem, MesMdItemDO.class)
+                        .setUnitMeasureId(unitMeasure.getId())
+                        .setStatus(CommonStatusEnum.DISABLE.getStatus()); // 默认禁用。信息完成后，再启用
                 clearStockIfNotSafe(item);
                 itemMapper.insert(item);
                 // 自动生成条码
                 barcodeService.autoGenerateBarcode(BarcodeBizTypeEnum.ITEM.getValue(),
                         item.getId(), item.getCode(), item.getName());
                 respVO.getCreateCodes().add(importItem.getCode());
-            } else if (updateSupport) {
-                // 2.3.2 更新
-                try {
-                    validateItemNameUnique(existItem.getId(), importItem.getName());
-                } catch (ServiceException ex) {
-                    respVO.getFailureCodes().put(key, ex.getMessage());
-                    return;
-                }
-                MesMdItemDO updateObj = BeanUtils.toBean(importItem, MesMdItemDO.class);
-                updateObj.setId(existItem.getId());
-                updateObj.setUnitMeasureId(unitMeasure.getId());
+            } else {
+                // 2.4.2 更新
+                MesMdItemDO updateObj = BeanUtils.toBean(importItem, MesMdItemDO.class)
+                        .setId(existItem.getId())
+                        .setUnitMeasureId(unitMeasure.getId());
                 clearStockIfNotSafe(updateObj);
                 itemMapper.updateById(updateObj);
                 respVO.getUpdateCodes().add(importItem.getCode());
-            } else {
-                // 不支持更新
-                respVO.getFailureCodes().put(key, "物料编码已存在");
             }
         });
         return respVO;

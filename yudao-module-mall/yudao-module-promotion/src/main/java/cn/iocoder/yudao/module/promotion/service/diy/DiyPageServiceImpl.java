@@ -2,15 +2,16 @@ package cn.iocoder.yudao.module.promotion.service.diy;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.module.promotion.controller.admin.diy.vo.page.DiyPageCreateReqVO;
 import cn.iocoder.yudao.module.promotion.controller.admin.diy.vo.page.DiyPagePageReqVO;
-import cn.iocoder.yudao.module.promotion.controller.admin.diy.vo.page.DiyPagePropertyUpdateRequestVO;
-import cn.iocoder.yudao.module.promotion.controller.admin.diy.vo.page.DiyPageUpdateReqVO;
+import cn.iocoder.yudao.module.promotion.controller.admin.diy.vo.page.DiyPagePropertyUpdateReqVO;
+import cn.iocoder.yudao.module.promotion.controller.admin.diy.vo.page.DiyPageSaveReqVO;
 import cn.iocoder.yudao.module.promotion.convert.diy.DiyPageConvert;
 import cn.iocoder.yudao.module.promotion.dal.dataobject.diy.DiyPageDO;
 import cn.iocoder.yudao.module.promotion.dal.mysql.diy.DiyPageMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -19,6 +20,7 @@ import java.util.Collection;
 import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.invalidParamException;
 import static cn.iocoder.yudao.module.promotion.enums.ErrorCodeConstants.DIY_PAGE_NAME_USED;
 import static cn.iocoder.yudao.module.promotion.enums.ErrorCodeConstants.DIY_PAGE_NOT_EXISTS;
 
@@ -35,19 +37,22 @@ public class DiyPageServiceImpl implements DiyPageService {
     private DiyPageMapper diyPageMapper;
 
     @Override
-    public Long createDiyPage(DiyPageCreateReqVO createReqVO) {
+    public Long createDiyPage(DiyPageSaveReqVO createReqVO) {
         // 校验名称唯一
         validateNameUnique(null, createReqVO.getTemplateId(), createReqVO.getName());
         // 插入
-        DiyPageDO diyPage = DiyPageConvert.INSTANCE.convert(createReqVO);
+        DiyPageDO diyPage = DiyPageConvert.INSTANCE.convert(createReqVO).setId(null); // 创建时不接受指定编号
         diyPage.setProperty("{}");
         diyPageMapper.insert(diyPage);
         return diyPage.getId();
     }
 
     @Override
-    public void updateDiyPage(DiyPageUpdateReqVO updateReqVO) {
+    public void updateDiyPage(DiyPageSaveReqVO updateReqVO) {
         // 校验存在
+        if (updateReqVO.getId() == null) {
+            throw invalidParamException("装修页面编号不能为空");
+        }
         validateDiyPageExists(updateReqVO.getId());
         // 校验名称唯一
         validateNameUnique(updateReqVO.getId(), updateReqVO.getTemplateId(), updateReqVO.getName());
@@ -63,6 +68,7 @@ public class DiyPageServiceImpl implements DiyPageService {
      * @param templateId 模版编号
      * @param name Page 名字
      */
+    @VisibleForTesting
     void validateNameUnique(Long id, Long templateId, String name) {
         if (templateId != null || StrUtil.isBlank(name)) {
             return;
@@ -75,7 +81,7 @@ public class DiyPageServiceImpl implements DiyPageService {
         if (id == null) {
             throw exception(DIY_PAGE_NAME_USED, name);
         }
-        if (!page.getId().equals(id)) {
+        if (ObjUtil.notEqual(page.getId(), id)) {
             throw exception(DIY_PAGE_NAME_USED, name);
         }
     }
@@ -88,7 +94,13 @@ public class DiyPageServiceImpl implements DiyPageService {
         diyPageMapper.deleteById(id);
     }
 
-    private void validateDiyPageExists(Long id) {
+    /**
+     * 校验装修页面是否存在
+     *
+     * @param id 装修页面编号
+     */
+    @VisibleForTesting
+    void validateDiyPageExists(Long id) {
         if (diyPageMapper.selectById(id) == null) {
             throw exception(DIY_PAGE_NOT_EXISTS);
         }
@@ -113,12 +125,12 @@ public class DiyPageServiceImpl implements DiyPageService {
     }
 
     @Override
-    public List<DiyPageDO> getDiyPageByTemplateId(Long templateId) {
+    public List<DiyPageDO> getDiyPageListByTemplateId(Long templateId) {
         return diyPageMapper.selectListByTemplateId(templateId);
     }
 
     @Override
-    public void updateDiyPageProperty(DiyPagePropertyUpdateRequestVO updateReqVO) {
+    public void updateDiyPageProperty(DiyPagePropertyUpdateReqVO updateReqVO) {
         // 校验存在
         validateDiyPageExists(updateReqVO.getId());
         // 更新

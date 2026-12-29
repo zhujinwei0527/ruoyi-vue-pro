@@ -32,7 +32,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -71,7 +78,7 @@ public class WmsShipmentOrderController {
     private AdminUserApi adminUserApi;
 
     @PostMapping("/create")
-    @Operation(summary = "创建出库单")
+    @Operation(summary = "新增出库单")
     @PreAuthorize("@ss.hasPermission('wms:shipment-order:create')")
     public CommonResult<Long> createShipmentOrder(@Valid @RequestBody WmsShipmentOrderSaveReqVO createReqVO) {
         return success(shipmentOrderService.createShipmentOrder(createReqVO));
@@ -95,7 +102,7 @@ public class WmsShipmentOrderController {
     }
 
     @PutMapping("/complete")
-    @Operation(summary = "完成出库")
+    @Operation(summary = "完成出库单")
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('wms:shipment-order:complete')")
     public CommonResult<Boolean> completeShipmentOrder(@RequestParam("id") Long id) {
@@ -113,7 +120,7 @@ public class WmsShipmentOrderController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得出库单")
+    @Operation(summary = "查询出库单")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('wms:shipment-order:query')")
     public CommonResult<WmsShipmentOrderRespVO> getShipmentOrder(@RequestParam("id") Long id) {
@@ -122,7 +129,7 @@ public class WmsShipmentOrderController {
             return success(null);
         }
         // 获得出库单的明细列表
-        List<WmsShipmentOrderDetailDO> detailList = shipmentOrderDetailService.getShipmentOrderDetailList(id);
+        List<WmsShipmentOrderDetailDO> detailList = shipmentOrderDetailService.getShipmentOrderDetailListByOrderId(id);
         // 拼接结果返回
         WmsShipmentOrderRespVO respVO = buildShipmentOrderRespVO(order)
                 .setDetails(buildShipmentOrderDetailRespVOList(detailList));
@@ -130,7 +137,7 @@ public class WmsShipmentOrderController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得出库单分页")
+    @Operation(summary = "查询出库单分页")
     @PreAuthorize("@ss.hasPermission('wms:shipment-order:query')")
     public CommonResult<PageResult<WmsShipmentOrderRespVO>> getShipmentOrderPage(@Valid WmsShipmentOrderPageReqVO pageReqVO) {
         PageResult<WmsShipmentOrderDO> pageResult = shipmentOrderService.getShipmentOrderPage(pageReqVO);
@@ -149,7 +156,7 @@ public class WmsShipmentOrderController {
                 buildShipmentOrderRespVOList(list));
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private WmsShipmentOrderRespVO buildShipmentOrderRespVO(WmsShipmentOrderDO order) {
         if (order == null) {

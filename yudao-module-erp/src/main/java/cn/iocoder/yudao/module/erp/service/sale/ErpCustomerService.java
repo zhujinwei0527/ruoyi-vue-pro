@@ -1,8 +1,10 @@
 package cn.iocoder.yudao.module.erp.service.sale;
 
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.module.erp.controller.admin.sale.vo.customer.ErpCustomerImportExcelVO;
 import cn.iocoder.yudao.module.erp.controller.admin.sale.vo.customer.ErpCustomerPageReqVO;
 import cn.iocoder.yudao.module.erp.controller.admin.sale.vo.customer.ErpCustomerSaveReqVO;
+import cn.iocoder.yudao.module.erp.controller.admin.common.vo.ErpImportRespVO;
 import cn.iocoder.yudao.module.erp.dal.dataobject.sale.ErpCustomerDO;
 
 import javax.validation.Valid;
@@ -20,7 +22,7 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
 public interface ErpCustomerService {
 
     /**
-     * 创建客户
+     * 新增客户
      *
      * @param createReqVO 创建信息
      * @return 编号
@@ -42,7 +44,7 @@ public interface ErpCustomerService {
     void deleteCustomer(Long id);
 
     /**
-     * 获得客户
+     * 查询客户
      *
      * @param id 编号
      * @return 客户
@@ -58,7 +60,7 @@ public interface ErpCustomerService {
     ErpCustomerDO validateCustomer(Long id);
 
     /**
-     * 获得客户列表
+     * 按编号查询客户列表
      *
      * @param ids 编号列表
      * @return 客户列表
@@ -66,7 +68,7 @@ public interface ErpCustomerService {
     List<ErpCustomerDO> getCustomerList(Collection<Long> ids);
 
     /**
-     * 获得客户 Map
+     * 查询指定编号的客户 Map
      *
      * @param ids 编号列表
      * @return 客户 Map
@@ -76,7 +78,7 @@ public interface ErpCustomerService {
     }
 
     /**
-     * 获得客户分页
+     * 查询客户分页
      *
      * @param pageReqVO 分页查询
      * @return 客户分页
@@ -84,11 +86,20 @@ public interface ErpCustomerService {
     PageResult<ErpCustomerDO> getCustomerPage(ErpCustomerPageReqVO pageReqVO);
 
     /**
-     * 获得指定状态的客户列表
+     * 查询指定状态的客户列表
      *
      * @param status 状态
      * @return 客户列表
      */
     List<ErpCustomerDO> getCustomerListByStatus(Integer status);
+
+    /**
+     * 导入客户
+     *
+     * @param importCustomers Excel 数据
+     * @param updateSupport 是否支持更新已存在的客户
+     * @return 导入结果
+     */
+    ErpImportRespVO importCustomerList(List<ErpCustomerImportExcelVO> importCustomers, boolean updateSupport);
 
 }

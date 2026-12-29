@@ -3,7 +3,6 @@ package cn.iocoder.yudao.module.system.dal.mysql.notify;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
-import cn.iocoder.yudao.framework.mybatis.core.query.QueryWrapperX;
 import cn.iocoder.yudao.module.system.controller.admin.notify.vo.message.NotifyMessageMyPageReqVO;
 import cn.iocoder.yudao.module.system.controller.admin.notify.vo.message.NotifyMessagePageReqVO;
 import cn.iocoder.yudao.module.system.dal.dataobject.notify.NotifyMessageDO;
@@ -13,6 +12,11 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * 站内信 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface NotifyMessageMapper extends BaseMapperX<NotifyMessageDO> {
 
@@ -35,7 +39,15 @@ public interface NotifyMessageMapper extends BaseMapperX<NotifyMessageDO> {
                 .orderByDesc(NotifyMessageDO::getId));
     }
 
-    default int updateListRead(Collection<Long> ids, Long userId, Integer userType) {
+    /**
+     * 将指定编号中属于该用户的未读站内信更新为已读
+     *
+     * @param ids 站内信编号集合
+     * @param userId 用户编号
+     * @param userType 用户类型
+     * @return 更新条数，已读的站内信不重复更新
+     */
+    default int updateReadByIdsAndUserIdAndUserType(Collection<Long> ids, Long userId, Integer userType) {
         return update(new NotifyMessageDO().setReadStatus(true).setReadTime(LocalDateTime.now()),
                 new LambdaQueryWrapperX<NotifyMessageDO>()
                         .in(NotifyMessageDO::getId, ids)
@@ -44,7 +56,14 @@ public interface NotifyMessageMapper extends BaseMapperX<NotifyMessageDO> {
                         .eq(NotifyMessageDO::getReadStatus, false));
     }
 
-    default int updateListRead(Long userId, Integer userType) {
+    /**
+     * 将该用户的全部未读站内信更新为已读
+     *
+     * @param userId 用户编号
+     * @param userType 用户类型
+     * @return 更新条数
+     */
+    default int updateListReadByUserIdAndUserType(Long userId, Integer userType) {
         return update(new NotifyMessageDO().setReadStatus(true).setReadTime(LocalDateTime.now()),
                 new LambdaQueryWrapperX<NotifyMessageDO>()
                         .eq(NotifyMessageDO::getUserId, userId)
@@ -53,11 +72,11 @@ public interface NotifyMessageMapper extends BaseMapperX<NotifyMessageDO> {
     }
 
     default List<NotifyMessageDO> selectUnreadListByUserIdAndUserType(Long userId, Integer userType, Integer size) {
-        return selectList(new QueryWrapperX<NotifyMessageDO>() // 由于要使用 limitN 语句，所以只能用 QueryWrapperX
-                .eq("user_id", userId)
-                .eq("user_type", userType)
-                .eq("read_status", false)
-                .orderByDesc("id").limitN(size));
+        return selectListLimitN(new LambdaQueryWrapperX<NotifyMessageDO>()
+                .eq(NotifyMessageDO::getUserId, userId)
+                .eq(NotifyMessageDO::getUserType, userType)
+                .eq(NotifyMessageDO::getReadStatus, false)
+                .orderByDesc(NotifyMessageDO::getId), size);
     }
 
     default Long selectUnreadCountByUserIdAndUserType(Long userId, Integer userType) {

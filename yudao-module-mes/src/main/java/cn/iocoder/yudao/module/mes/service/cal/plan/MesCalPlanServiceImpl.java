@@ -12,6 +12,7 @@ import cn.iocoder.yudao.module.mes.enums.cal.MesCalPlanStatusEnum;
 import cn.iocoder.yudao.module.mes.enums.cal.MesCalShiftMethodEnum;
 import cn.iocoder.yudao.module.mes.enums.cal.MesCalShiftTypeEnum;
 import cn.iocoder.yudao.module.mes.service.cal.team.MesCalTeamShiftService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,13 +40,13 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
     private MesCalPlanMapper planMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanShiftService planShiftService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanTeamService planTeamService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalTeamShiftService teamShiftService;
 
     @Override
@@ -91,7 +92,7 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
         }
         // 2.2 更新
         MesCalPlanDO updateObj = BeanUtils.toBean(updateReqVO, MesCalPlanDO.class);
-        planMapper.updateWithShiftFieldCleanup(updateObj, clearShiftMethod, clearShiftCount);
+        planMapper.updateForSave(updateObj, clearShiftMethod, clearShiftCount);
     }
 
     @Override
@@ -103,9 +104,9 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
         validateTeamCountForConfirm(id, plan.getShiftType());
 
         // 2. 更新状态为已确认
-        MesCalPlanDO updateObj = new MesCalPlanDO();
-        updateObj.setId(id);
-        updateObj.setStatus(MesCalPlanStatusEnum.CONFIRMED.getStatus());
+        MesCalPlanDO updateObj = new MesCalPlanDO()
+                .setId(id)
+                .setStatus(MesCalPlanStatusEnum.CONFIRMED.getStatus());
         planMapper.updateById(updateObj);
 
         // 3. 生成班组排班记录
@@ -120,7 +121,7 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
 
         // 2.1 级联删除班次 + 班组关联
         planShiftService.deletePlanShiftByPlanId(id);
-        planTeamService.deleteByPlanId(id);
+        planTeamService.deletePlanTeamByPlanId(id);
         // 2.2 删除计划
         planMapper.deleteById(id);
     }
@@ -157,7 +158,11 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
         return plan;
     }
 
-    private MesCalPlanDO validatePlanExists(Long id) {
+    /**
+     * 校验排班计划存在
+     */
+    @VisibleForTesting
+    MesCalPlanDO validatePlanExists(Long id) {
         MesCalPlanDO plan = planMapper.selectById(id);
         if (plan == null) {
             throw exception(CAL_PLAN_NOT_EXISTS);
@@ -165,12 +170,16 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
         return plan;
     }
 
-    private void validatePlanCodeUnique(Long id, String code) {
+    /**
+     * 校验排班计划编码唯一
+     */
+    @VisibleForTesting
+    void validatePlanCodeUnique(Long id, String code) {
         MesCalPlanDO plan = planMapper.selectByCode(code);
         if (plan == null) {
             return;
         }
-        if (id == null || !id.equals(plan.getId())) {
+        if (ObjUtil.notEqual(plan.getId(), id)) {
             throw exception(CAL_PLAN_CODE_DUPLICATE);
         }
     }
@@ -180,7 +189,8 @@ public class MesCalPlanServiceImpl implements MesCalPlanService {
      *
      * 排班只会使用轮班方式所需数量的班组，多出的班组不会参与轮休或替班，因此要求数量一致，避免被静默忽略 https://t.zsxq.com/XdcRW
      */
-    private void validateTeamCountForConfirm(Long planId, Integer shiftType) {
+    @VisibleForTesting
+    void validateTeamCountForConfirm(Long planId, Integer shiftType) {
         Long teamCount = planTeamService.getPlanTeamCountByPlanId(planId);
         MesCalShiftTypeEnum shiftTypeEnum = MesCalShiftTypeEnum.valueOf(shiftType);
         if (teamCount == null || teamCount != shiftTypeEnum.getRequiredTeamCount()) {

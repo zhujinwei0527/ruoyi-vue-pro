@@ -22,9 +22,9 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
 public interface CrmReceivableService {
 
     /**
-     * 创建回款
+     * 新增回款
      *
-     * @param createReqVO 创建信息
+     * @param createReqVO 新增信息
      * @return 编号
      */
     Long createReceivable(@Valid CrmReceivableSaveReqVO createReqVO);
@@ -40,7 +40,7 @@ public interface CrmReceivableService {
      * 更新回款流程审批结果
      *
      * @param id        回款编号
-     * @param bpmResult BPM 审批结果
+     * @param bpmResult BPM 流程实例的状态
      */
     void updateReceivableAuditStatus(Long id, Integer bpmResult);
 
@@ -52,7 +52,7 @@ public interface CrmReceivableService {
     void deleteReceivable(Long id);
 
     /**
-     * 发起回款审批流程
+     * 提交回款审批，发起回款审批流程
      *
      * @param id     回款编号
      * @param userId 用户编号
@@ -60,7 +60,7 @@ public interface CrmReceivableService {
     void submitReceivable(Long id, Long userId);
 
     /**
-     * 获得回款
+     * 查询回款
      *
      * @param id 编号
      * @return 回款
@@ -68,25 +68,25 @@ public interface CrmReceivableService {
     CrmReceivableDO getReceivable(Long id);
 
     /**
-     * 获得回款列表
+     * 按编号查询回款列表
      *
-     * @param ids 编号
+     * @param ids 编号数组
      * @return 回款列表
      */
     List<CrmReceivableDO> getReceivableList(Collection<Long> ids);
 
     /**
-     * 获得回款 Map
+     * 查询指定编号的回款 Map
      *
-     * @param ids 编号
-     * @return 回款 Map
+     * @param ids 编号数组
+     * @return 回款 Map，key 为回款编号
      */
     default Map<Long, CrmReceivableDO> getReceivableMap(Collection<Long> ids) {
         return convertMap(getReceivableList(ids), CrmReceivableDO::getId);
     }
 
     /**
-     * 获得回款分页
+     * 查询回款分页
      *
      * 数据权限：基于 {@link CrmReceivableDO} 读取
      *
@@ -97,7 +97,7 @@ public interface CrmReceivableService {
     PageResult<CrmReceivableDO> getReceivablePage(CrmReceivablePageReqVO pageReqVO, Long userId);
 
     /**
-     * 获得回款分页，基于指定客户
+     * 查询指定客户的回款分页
      *
      * 数据权限：基于 {@link CrmCustomerDO} 读取
      *
@@ -107,23 +107,25 @@ public interface CrmReceivableService {
     PageResult<CrmReceivableDO> getReceivablePageByCustomerId(CrmReceivablePageReqVO pageReqVO);
 
     /**
-     * 获得待审核回款数量
+     * 查询待审核回款数量
      *
      * @param userId 用户编号
-     * @return 待审批数量
+     * @return 待审核回款数量
      */
     Long getAuditReceivableCount(Long userId);
 
     /**
-     * 获得合同已回款金额 Map
+     * 查询指定合同的已回款金额 Map
      *
-     * @param contractIds 合同编号
-     * @return 回款金额 Map
+     * 统计草稿、审批中、审批通过的回款
+     *
+     * @param contractIds 合同编号数组
+     * @return key 合同编号，value 回款金额合计；没有回款的合同不在返回结果里
      */
-    Map<Long, BigDecimal> getReceivablePriceMapByContractId(Collection<Long> contractIds);
+    Map<Long, BigDecimal> getReceivablePriceMapByContractIds(Collection<Long> contractIds);
 
     /**
-     * 根据合同编号查询回款数量
+     * 查询指定合同的回款数量
      *
      * @param contractId 合同编号
      * @return 回款数量

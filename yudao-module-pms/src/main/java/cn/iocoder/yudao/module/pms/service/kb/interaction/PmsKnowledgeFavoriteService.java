@@ -34,7 +34,7 @@ public interface PmsKnowledgeFavoriteService {
     void deleteFavorite(Integer type, Long entityId, Long userId);
 
     /**
-     * 获得当前用户的关注分页
+     * 查询当前用户的关注分页
      *
      * @param pageReqVO 分页查询
      * @param userId 用户编号
@@ -44,7 +44,7 @@ public interface PmsKnowledgeFavoriteService {
                                                                  Long userId);
 
     /**
-     * 获得指定知识库内当前用户的关注列表
+     * 查询指定知识库内当前用户的关注列表
      *
      * @param libraryId 知识库编号
      * @param userId 用户编号
@@ -53,7 +53,7 @@ public interface PmsKnowledgeFavoriteService {
     List<PmsKnowledgeInteractionItemRespVO> getFavoriteListByLibraryId(Long libraryId, Long userId);
 
     /**
-     * 获得当前用户已关注的对象编号集合
+     * 查询当前用户已关注的对象编号集合
      *
      * @param type 对象类型
      * @param entityIds 对象编号集合
@@ -77,7 +77,7 @@ public interface PmsKnowledgeFavoriteService {
      *
      * @param libraryId 知识库编号
      */
-    void deleteFavoritesByLibraryId(Long libraryId);
+    void deleteFavoriteListByLibraryId(Long libraryId);
 
     /**
      * 删除文件夹和文档的关注关系
@@ -85,7 +85,7 @@ public interface PmsKnowledgeFavoriteService {
      * @param folderIds 文件夹编号集合
      * @param documentIds 文档编号集合
      */
-    void deleteFavoritesByEntityIds(Collection<Long> folderIds, Collection<Long> documentIds);
+    void deleteFavoriteListByEntityIds(Collection<Long> folderIds, Collection<Long> documentIds);
 
     /**
      * 更新文件夹和文档关注关系的所属知识库
@@ -94,7 +94,7 @@ public interface PmsKnowledgeFavoriteService {
      * @param documentIds 文档编号集合
      * @param libraryId 目标知识库编号
      */
-    void updateFavoriteLibraryIdByEntityIds(Collection<Long> folderIds, Collection<Long> documentIds,
-                                            Long libraryId);
+    void updateFavoriteListLibraryIdByEntityIds(Collection<Long> folderIds, Collection<Long> documentIds,
+                                                Long libraryId);
 
 }

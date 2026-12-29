@@ -17,16 +17,16 @@ public interface MpMenuService {
     /**
      * 保存公众号菜单
      *
-     * @param createReqVO 创建信息
+     * @param saveReqVO 保存信息
      */
-    void saveMenu(@Valid MpMenuSaveReqVO createReqVO);
+    void saveMenu(@Valid MpMenuSaveReqVO saveReqVO);
 
     /**
-     * 删除公众号菜单
+     * 删除公众号账号下的全部菜单
      *
      * @param accountId 公众号账号的编号
      */
-    void deleteMenuByAccountId(Long accountId);
+    void deleteMenuListByAccountId(Long accountId);
 
     /**
      * 粉丝点击菜单按钮时，回复对应的消息
@@ -39,7 +39,7 @@ public interface MpMenuService {
     WxMpXmlOutMessage reply(String appId, String key, String openid);
 
     /**
-     * 获得公众号菜单列表
+     * 查询公众号菜单列表
      *
      * @param accountId 公众号账号的编号
      * @return 公众号菜单列表

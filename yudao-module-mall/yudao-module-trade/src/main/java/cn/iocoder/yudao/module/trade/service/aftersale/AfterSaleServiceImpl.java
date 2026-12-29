@@ -40,6 +40,7 @@ import cn.iocoder.yudao.module.trade.framework.order.config.TradeOrderProperties
 import cn.iocoder.yudao.module.trade.service.delivery.DeliveryExpressService;
 import cn.iocoder.yudao.module.trade.service.order.TradeOrderQueryService;
 import cn.iocoder.yudao.module.trade.service.order.TradeOrderUpdateService;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -64,17 +65,18 @@ import static cn.iocoder.yudao.module.trade.enums.ErrorCodeConstants.*;
 public class AfterSaleServiceImpl implements AfterSaleService {
 
     @Resource
+    private AfterSaleMapper tradeAfterSaleMapper;
+
+    @Resource
+    private TradeNoRedisDAO tradeNoRedisDAO;
+
+    @Resource
     @Lazy // 延迟加载，避免循环依赖
     private TradeOrderUpdateService tradeOrderUpdateService;
     @Resource
     private TradeOrderQueryService tradeOrderQueryService;
     @Resource
     private DeliveryExpressService deliveryExpressService;
-
-    @Resource
-    private AfterSaleMapper tradeAfterSaleMapper;
-    @Resource
-    private TradeNoRedisDAO tradeNoRedisDAO;
 
     @Resource
     private PayRefundApi payRefundApi;
@@ -123,7 +125,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * @param createReqVO 售后创建信息
      * @return 交易订单项
      */
-    private TradeOrderItemDO validateOrderItemApplicable(Long userId, AppAfterSaleCreateReqVO createReqVO) {
+    @VisibleForTesting
+    TradeOrderItemDO validateOrderItemApplicable(Long userId, AppAfterSaleCreateReqVO createReqVO) {
         // 校验订单项存在
         TradeOrderItemDO orderItem = tradeOrderQueryService.getOrderItem(userId, createReqVO.getOrderItemId());
         if (orderItem == null) {
@@ -168,17 +171,24 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         return orderItem;
     }
 
+    /**
+     * 存储售后单，并把交易订单项更新为售后中
+     *
+     * @param createReqVO 售后创建信息
+     * @param orderItem   交易订单项
+     * @return 售后单
+     */
     private AfterSaleDO createAfterSale(AppAfterSaleCreateReqVO createReqVO,
                                         TradeOrderItemDO orderItem) {
         // 创建售后单
-        AfterSaleDO afterSale = AfterSaleConvert.INSTANCE.convert(createReqVO, orderItem);
-        afterSale.setNo(tradeNoRedisDAO.generate(TradeNoRedisDAO.AFTER_SALE_NO_PREFIX));
-        afterSale.setStatus(AfterSaleStatusEnum.APPLY.getStatus());
+        AfterSaleDO afterSale = AfterSaleConvert.INSTANCE.convert(createReqVO, orderItem)
+                .setNo(tradeNoRedisDAO.generate(TradeNoRedisDAO.AFTER_SALE_NO_PREFIX))
+                .setStatus(AfterSaleStatusEnum.APPLY.getStatus());
         // 标记是售中还是售后
         TradeOrderDO order = tradeOrderQueryService.getOrder(orderItem.getUserId(), orderItem.getOrderId());
-        afterSale.setOrderNo(order.getNo()); // 记录 orderNo 订单流水，方便后续检索
-        afterSale.setType(TradeOrderStatusEnum.isCompleted(order.getStatus())
-                ? AfterSaleTypeEnum.AFTER_SALE.getType() : AfterSaleTypeEnum.IN_SALE.getType());
+        afterSale.setOrderNo(order.getNo()) // 记录 orderNo 订单流水，方便后续检索
+                .setType(TradeOrderStatusEnum.isCompleted(order.getStatus())
+                        ? AfterSaleTypeEnum.AFTER_SALE.getType() : AfterSaleTypeEnum.IN_SALE.getType());
         tradeAfterSaleMapper.insert(afterSale);
 
         // 更新交易订单项的售后状态
@@ -212,15 +222,15 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @AfterSaleLog(operateType = AfterSaleOperateTypeEnum.ADMIN_DISAGREE_APPLY)
-    public void disagreeAfterSale(Long userId, AfterSaleDisagreeReqVO auditReqVO) {
+    public void disagreeAfterSale(Long userId, AfterSaleDisagreeReqVO disagreeReqVO) {
         // 校验售后单存在，并状态未审批
-        AfterSaleDO afterSale = validateAfterSaleAuditable(auditReqVO.getId());
+        AfterSaleDO afterSale = validateAfterSaleAuditable(disagreeReqVO.getId());
 
         // 更新售后单的状态
         Integer newStatus = AfterSaleStatusEnum.SELLER_DISAGREE.getStatus();
         updateAfterSaleStatus(afterSale.getId(), AfterSaleStatusEnum.APPLY.getStatus(), new AfterSaleDO()
                 .setStatus(newStatus).setAuditUserId(userId).setAuditTime(LocalDateTime.now())
-                .setAuditReason(auditReqVO.getAuditReason()));
+                .setAuditReason(disagreeReqVO.getAuditReason()));
 
         // 记录售后日志
         AfterSaleLogUtils.setAfterSaleInfo(afterSale.getId(), afterSale.getStatus(), newStatus);
@@ -235,7 +245,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * @param id 售后编号
      * @return 售后单
      */
-    private AfterSaleDO validateAfterSaleAuditable(Long id) {
+    @VisibleForTesting
+    AfterSaleDO validateAfterSaleAuditable(Long id) {
         AfterSaleDO afterSale = tradeAfterSaleMapper.selectById(id);
         if (afterSale == null) {
             throw exception(AFTER_SALE_NOT_FOUND);
@@ -246,6 +257,13 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         return afterSale;
     }
 
+    /**
+     * 按原状态更新售后单。原状态已被其它操作改掉时，更新不到记录，抛出业务异常
+     *
+     * @param id        售后编号
+     * @param status    更新前的状态
+     * @param updateObj 更新内容
+     */
     private void updateAfterSaleStatus(Long id, Integer status, AfterSaleDO updateObj) {
         int updateCount = tradeAfterSaleMapper.updateByIdAndStatus(id, status, updateObj);
         if (updateCount == 0) {
@@ -329,7 +347,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * @param id 售后编号
      * @return 售后单
      */
-    private AfterSaleDO validateAfterSaleReceivable(Long id) {
+    @VisibleForTesting
+    AfterSaleDO validateAfterSaleReceivable(Long id) {
         AfterSaleDO afterSale = tradeAfterSaleMapper.selectById(id);
         if (afterSale == null) {
             throw exception(AFTER_SALE_NOT_FOUND);
@@ -369,6 +388,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         AfterSaleLogUtils.setAfterSaleInfo(afterSale.getId(), afterSale.getStatus(), newStatus);
     }
 
+    /**
+     * 创建支付退款单，并把退款单编号回写到售后单
+     *
+     * @param userIp    管理员用户 IP
+     * @param afterSale 售后单
+     */
     private void createPayRefund(String userIp, AfterSaleDO afterSale) {
         // 创建退款单
         PayRefundCreateReqDTO createReqDTO = AfterSaleConvert.INSTANCE.convert(userIp, afterSale, tradeOrderProperties)
@@ -384,13 +409,19 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     @Transactional(rollbackFor = Exception.class)
     @AfterSaleLog(operateType = AfterSaleOperateTypeEnum.SYSTEM_REFUND_SUCCESS)
     public void updateAfterSaleRefunded(Long id, Long orderId, Long payRefundId) {
-        // 1. 校验售后单的状态，并状态待退款
+        // 1.1 校验售后单的状态，并状态待退款
         AfterSaleDO afterSale = tradeAfterSaleMapper.selectById(id);
         if (afterSale == null) {
             throw exception(AFTER_SALE_NOT_FOUND);
         }
         if (ObjectUtil.notEqual(afterSale.getStatus(), AfterSaleStatusEnum.WAIT_REFUND.getStatus())) {
             throw exception(AFTER_SALE_REFUND_FAIL_STATUS_NOT_WAIT_REFUND);
+        }
+        // 1.2 校验退款单编号，与售后单绑定的退款单编号一致。避免其它支付应用、或重新退款前的退款单被用于更新状态
+        if (ObjectUtil.notEqual(afterSale.getPayRefundId(), payRefundId)) {
+            log.error("[updateAfterSaleRefunded][afterSale({}) 绑定的退款单({}) 与回调的退款单({}) 不匹配，请进行处理！]",
+                    id, afterSale.getPayRefundId(), payRefundId);
+            throw exception(AFTER_SALE_REFUND_FAIL_REFUND_ORDER_ID_ERROR);
         }
 
         // 2. 校验退款单
@@ -422,7 +453,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * @param payRefundId 退款单编号
      * @return 退款单
      */
-    private PayRefundRespDTO validatePayRefund(AfterSaleDO afterSale, Long payRefundId) {
+    @VisibleForTesting
+    PayRefundRespDTO validatePayRefund(AfterSaleDO afterSale, Long payRefundId) {
         // 1. 校验退款单是否存在
         PayRefundRespDTO payRefund = payRefundApi.getRefund(payRefundId);
         if (payRefund == null) {
@@ -432,19 +464,19 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         // 2.1 校验退款单无退款结果（成功、失败）
         if (!PayRefundStatusEnum.isSuccess(payRefund.getStatus())
             && !PayRefundStatusEnum.isFailure(payRefund.getStatus())) {
-            log.error("[validatePayRefund][afterSale({}) payRefund({}) 无退款结果，请进行处理！payRefund 数据是：{}]",
+            log.error("[validatePayRefund][afterSale({}) payRefund({}) 无退款结果，请进行处理！payRefund 数据({})]",
                     afterSale.getId(), payRefundId, toJsonString(payRefund));
             throw exception(AFTER_SALE_REFUND_FAIL_REFUND_NOT_SUCCESS_OR_FAILURE);
         }
         // 2.2 校验退款金额一致
         if (ObjectUtil.notEqual(payRefund.getRefundPrice(), afterSale.getRefundPrice())) {
-            log.error("[validatePayRefund][afterSale({}) payRefund({}) 退款金额不匹配，请进行处理！afterSale 数据是：{}，payRefund 数据是：{}]",
+            log.error("[validatePayRefund][afterSale({}) payRefund({}) 退款金额不匹配，请进行处理！afterSale 数据({}) payRefund 数据({})]",
                     afterSale.getId(), payRefundId, toJsonString(afterSale), toJsonString(payRefund));
             throw exception(AFTER_SALE_REFUND_FAIL_REFUND_PRICE_NOT_MATCH);
         }
         // 2.3 校验退款订单匹配（二次）
         if (ObjectUtil.notEqual(payRefund.getMerchantRefundId(), afterSale.getId().toString())) {
-            log.error("[validatePayRefund][afterSale({}) 退款单不匹配({})，请进行处理！payRefund 数据是：{}]",
+            log.error("[validatePayRefund][afterSale({}) 退款单不匹配({})，请进行处理！payRefund 数据({})]",
                     afterSale.getId(), payRefundId, toJsonString(payRefund));
             throw exception(AFTER_SALE_REFUND_FAIL_REFUND_ORDER_ID_ERROR);
         }
@@ -455,12 +487,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     @Transactional(rollbackFor = Exception.class)
     @AfterSaleLog(operateType = AfterSaleOperateTypeEnum.MEMBER_CANCEL)
     public void cancelAfterSale(Long userId, Long id) {
-        // 校验售后单的状态，并状态待退款
+        // 校验售后单存在，并状态为申请中、卖家通过、待卖家收货
         AfterSaleDO afterSale = tradeAfterSaleMapper.selectByIdAndUserId(id, userId);
         if (afterSale == null) {
             throw exception(AFTER_SALE_NOT_FOUND);
         }
-        if (!ObjectUtils.equalsAny(afterSale.getStatus(), AfterSaleStatusEnum.APPLY.getStatus(),
+        if (ObjectUtils.notEqualsAny(afterSale.getStatus(), AfterSaleStatusEnum.APPLY.getStatus(),
                 AfterSaleStatusEnum.SELLER_AGREE.getStatus(),
                 AfterSaleStatusEnum.BUYER_DELIVERY.getStatus())) {
             throw exception(AFTER_SALE_CANCEL_FAIL_STATUS_NOT_APPLY_OR_AGREE_OR_BUYER_DELIVERY);
@@ -480,7 +512,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     @Override
     public Long getApplyingAfterSaleCount(Long userId) {
-        return tradeAfterSaleMapper.selectCountByUserIdAndStatus(userId, AfterSaleStatusEnum.APPLYING_STATUSES);
+        return tradeAfterSaleMapper.selectCountByUserIdAndStatuses(userId, AfterSaleStatusEnum.APPLYING_STATUSES);
     }
 
 }

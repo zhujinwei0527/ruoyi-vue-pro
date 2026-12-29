@@ -10,11 +10,13 @@ import cn.iocoder.yudao.module.pms.enums.kb.content.PmsKnowledgeDocumentStatusEn
 import cn.iocoder.yudao.module.pms.service.kb.recycle.PmsKnowledgeRecycleService;
 import cn.iocoder.yudao.module.system.api.permission.PermissionApi;
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
@@ -62,7 +64,6 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long libraryId = libraryService.createLibrary(reqVO, userId);
-
         // 断言
         PmsKnowledgeLibraryDO library = libraryMapper.selectById(libraryId);
         assertEquals(reqVO.getName(), library.getName());
@@ -79,7 +80,6 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long libraryId = libraryService.createLibrary(reqVO, userId);
-
         // 断言
         verify(memberService).createLibraryMemberList(libraryId, userId,
                 Collections.emptyList(), Collections.emptyList());
@@ -96,7 +96,6 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         libraryService.createLibrary(reqVO, userId);
-
         // 断言：公开状态只影响可见范围，初始成员仍可用于内容协作
         verify(memberService).createLibraryMemberList(org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.eq(userId),
@@ -109,12 +108,13 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long libraryId = randomLongId();
         Long userId = randomLongId();
+        // mock 方法
         when(memberService.validateLibraryAdmin(libraryId, userId)).thenReturn(randomLibraryDO(true).setId(libraryId));
+        // 准备参数
         PmsKnowledgeLibrarySaveReqVO reqVO = randomSaveReqVO().setId(libraryId).setOpenStatus(true);
 
         // 调用
         libraryService.updateLibrary(reqVO, userId);
-
         // 断言：公开状态更新不清理已有成员
         verify(memberService, org.mockito.Mockito.never()).validateLibraryCreator(libraryId, userId);
     }
@@ -124,12 +124,13 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long libraryId = randomLongId();
         Long userId = randomLongId();
+        // mock 方法
         when(memberService.validateLibraryAdmin(libraryId, userId)).thenReturn(randomLibraryDO(false).setId(libraryId));
+        // 准备参数
         PmsKnowledgeLibrarySaveReqVO reqVO = randomSaveReqVO().setId(libraryId).setOpenStatus(true);
 
         // 调用
         libraryService.updateLibrary(reqVO, userId);
-
         // 断言：私有库管理员可以将知识库公开
         verify(memberService, org.mockito.Mockito.never()).validateLibraryCreator(libraryId, userId);
     }
@@ -143,6 +144,7 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
         PmsKnowledgeLibraryDO memberLibrary = randomLibraryDO(false);
         libraryMapper.insert(memberLibrary);
         libraryMapper.insert(randomLibraryDO(false));
+        // mock 方法
         when(memberService.getJoinedLibraryIdList(userId))
                 .thenReturn(Collections.singletonList(memberLibrary.getId()));
         // 准备参数
@@ -151,7 +153,6 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         PageResult<PmsKnowledgeLibraryDO> pageResult = libraryService.getLibraryPage(reqVO, userId);
-
         // 断言
         assertEquals(2, pageResult.getTotal());
         assertTrue(pageResult.getList().stream().anyMatch(item -> item.getId().equals(publicLibrary.getId())));
@@ -168,10 +169,11 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
         libraryMapper.insert(publicLibrary);
         PmsKnowledgeLibraryDO memberLibrary = randomLibraryDO(false);
         libraryMapper.insert(memberLibrary);
+        // mock 方法（已加入、可读的知识库和分组过滤）
         when(memberService.getJoinedLibraryIdList(userId)).thenReturn(Collections.singletonList(memberLibrary.getId()));
         List<Long> readableLibraryIds = Arrays.asList(publicLibrary.getId(), memberLibrary.getId());
         when(memberService.getReadableLibraryIdList(userId)).thenReturn(readableLibraryIds);
-        doAnswer(invocation -> new java.util.ArrayList<>((java.util.Collection<Long>) invocation.getArgument(2)))
+        doAnswer(invocation -> new ArrayList<>((Collection<Long>) invocation.getArgument(2)))
                 .when(knowledgeGroupService).filterLibraryIdListByGroup(groupId, userId, readableLibraryIds);
 
         // 调用
@@ -180,13 +182,10 @@ public class PmsKnowledgeLibraryServiceImplTest extends BaseDbUnitTest {
         reqVO.setPageSize(10);
         reqVO.setGroupId(groupId);
         PageResult<PmsKnowledgeLibraryDO> pageResult = libraryService.getLibraryPage(reqVO, userId);
-
         // 断言：默认“全部”分组的候选集必须包含公开库
         assertEquals(2, pageResult.getTotal());
         assertTrue(pageResult.getList().stream().anyMatch(item -> item.getId().equals(publicLibrary.getId())));
     }
-
-    // ========== 随机对象 ==========
 
     private PmsKnowledgeLibraryDO randomLibraryDO(boolean openStatus) {
         return randomPojo(PmsKnowledgeLibraryDO.class, library -> library.setId(null).setName("测试知识库")

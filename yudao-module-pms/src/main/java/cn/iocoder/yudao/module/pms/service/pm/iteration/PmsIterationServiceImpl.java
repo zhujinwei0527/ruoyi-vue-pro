@@ -1,7 +1,7 @@
 package cn.iocoder.yudao.module.pms.service.pm.iteration;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.pms.controller.admin.pm.iteration.vo.PmsIterationOverviewRespVO;
@@ -22,6 +22,7 @@ import cn.iocoder.yudao.module.pms.service.pm.workitem.PmsWorkItemActivityServic
 import cn.iocoder.yudao.module.pms.service.pm.workitem.PmsWorkItemService;
 import cn.iocoder.yudao.module.pms.service.pm.workitem.PmsWorkItemWorkLogService;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -115,7 +116,7 @@ public class PmsIterationServiceImpl implements PmsIterationService {
         // 1.2 校验项目可编辑
         validateProjectWritable(iteration.getProjectId(), userId);
         // 1.3 校验迭代处于未开始状态
-        if (ObjectUtil.notEqual(PmsIterationStatusEnum.PLANNED.getStatus(), iteration.getStatus())) {
+        if (ObjUtil.notEqual(PmsIterationStatusEnum.PLANNED.getStatus(), iteration.getStatus())) {
             throw exception(ITERATION_STATUS_INVALID);
         }
 
@@ -131,7 +132,7 @@ public class PmsIterationServiceImpl implements PmsIterationService {
         // 1.2 校验项目可编辑
         validateProjectWritable(iteration.getProjectId(), userId);
         // 1.3 校验迭代处于进行中状态
-        if (ObjectUtil.notEqual(PmsIterationStatusEnum.ACTIVE.getStatus(), iteration.getStatus())) {
+        if (ObjUtil.notEqual(PmsIterationStatusEnum.ACTIVE.getStatus(), iteration.getStatus())) {
             throw exception(ITERATION_STATUS_INVALID);
         }
 
@@ -149,13 +150,13 @@ public class PmsIterationServiceImpl implements PmsIterationService {
         validateProjectWritable(iteration.getProjectId(), userId);
 
         // 2. 解除工作项的所属迭代关系后删除迭代
-        workItemService.clearWorkItemIterationId(id);
+        workItemService.updateWorkItemListIterationIdToNullByIterationId(id);
         iterationMapper.deleteById(id);
     }
 
     @Override
     public void deleteIterationListByProjectId(Long projectId) {
-        iterationMapper.deleteByProjectId(projectId);
+        iterationMapper.deleteListByProjectId(projectId);
     }
 
     @Override
@@ -359,7 +360,8 @@ public class PmsIterationServiceImpl implements PmsIterationService {
      * @param id 迭代编号
      * @return 迭代
      */
-    private PmsIterationDO validateIterationExists(Long id) {
+    @VisibleForTesting
+    PmsIterationDO validateIterationExists(Long id) {
         PmsIterationDO iteration = iterationMapper.selectById(id);
         if (iteration == null) {
             throw exception(ITERATION_NOT_EXISTS);
@@ -373,9 +375,10 @@ public class PmsIterationServiceImpl implements PmsIterationService {
      * @param projectId 项目编号
      * @param userId 后台用户编号
      */
-    private void validateProjectWritable(Long projectId, Long userId) {
+    @VisibleForTesting
+    void validateProjectWritable(Long projectId, Long userId) {
         PmsProjectDO project = projectMemberService.validateProjectWritable(projectId, userId);
-        if (ObjectUtil.notEqual(PmsProjectStatusEnum.ACTIVE.getStatus(), project.getStatus())) {
+        if (ObjUtil.notEqual(PmsProjectStatusEnum.ACTIVE.getStatus(), project.getStatus())) {
             throw exception(PROJECT_STATUS_INVALID);
         }
     }
@@ -386,7 +389,8 @@ public class PmsIterationServiceImpl implements PmsIterationService {
      * @param projectId 项目编号
      * @param ownerUserId 负责人用户编号
      */
-    private void validateOwnerUser(Long projectId, Long ownerUserId) {
+    @VisibleForTesting
+    void validateOwnerUser(Long projectId, Long ownerUserId) {
         if (ownerUserId != null) {
             projectMemberService.validateProjectMemberExists(projectId, ownerUserId);
         }

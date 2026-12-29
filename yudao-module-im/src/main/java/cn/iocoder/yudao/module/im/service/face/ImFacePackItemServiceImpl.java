@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.im.controller.admin.manager.face.vo.item.ImFacePa
 import cn.iocoder.yudao.module.im.controller.admin.manager.face.vo.item.ImFacePackItemSaveReqVO;
 import cn.iocoder.yudao.module.im.dal.dataobject.face.ImFacePackItemDO;
 import cn.iocoder.yudao.module.im.dal.mysql.face.ImFacePackItemMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -30,6 +31,7 @@ public class ImFacePackItemServiceImpl implements ImFacePackItemService {
 
     @Resource
     private ImFacePackItemMapper facePackItemMapper;
+
     @Resource
     private ImFacePackService facePackService;
 
@@ -44,12 +46,12 @@ public class ImFacePackItemServiceImpl implements ImFacePackItemService {
     }
 
     @Override
-    public Long getFacePackItemCount(Long packId) {
+    public Long getFacePackItemCountByPackId(Long packId) {
         return facePackItemMapper.selectCountByPackId(packId);
     }
 
     @Override
-    public Long getFacePackItemCount(Collection<Long> packIds) {
+    public Long getFacePackItemCountByPackIds(Collection<Long> packIds) {
         if (CollUtil.isEmpty(packIds)) {
             return 0L;
         }
@@ -108,7 +110,11 @@ public class ImFacePackItemServiceImpl implements ImFacePackItemService {
         facePackItemMapper.deleteByIds(ids);
     }
 
-    private void validateFacePackItemExists(Long id) {
+    /**
+     * 校验表情包项存在
+     */
+    @VisibleForTesting
+    void validateFacePackItemExists(Long id) {
         if (facePackItemMapper.selectById(id) == null) {
             throw exception(FACE_PACK_ITEM_NOT_EXISTS);
         }

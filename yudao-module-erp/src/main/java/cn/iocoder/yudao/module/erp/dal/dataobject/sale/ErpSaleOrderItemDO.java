@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.erp.dal.dataobject.product.ErpProductDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
@@ -17,8 +20,6 @@ import java.math.BigDecimal;
 @TableName("erp_sale_order_items")
 @KeySequence("erp_sale_order_items_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -84,7 +85,7 @@ public class ErpSaleOrderItemDO extends BaseDO {
      */
     private BigDecimal outCount;
 
-    // ========== 销售退货（入库）） ==========
+    // ========== 销售退货（入库） ==========
     /**
      * 销售退货数量
      */

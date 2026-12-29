@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.md.workstation.MesMdWorkshopDO
 import cn.iocoder.yudao.module.mes.dal.mysql.md.workstation.MesMdWorkshopMapper;
 import cn.iocoder.yudao.module.mes.enums.wm.BarcodeBizTypeEnum;
 import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -35,7 +36,7 @@ public class MesMdWorkshopServiceImpl implements MesMdWorkshopService {
     private MesMdWorkshopMapper workshopMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesMdWorkstationService workstationService;
     @Resource
     private MesWmBarcodeService barcodeService;
@@ -85,13 +86,21 @@ public class MesMdWorkshopServiceImpl implements MesMdWorkshopService {
         workshopMapper.deleteById(id);
     }
 
-    private void validateWorkshopExists(Long id) {
+    /**
+     * 校验车间存在
+     */
+    @VisibleForTesting
+    void validateWorkshopExists(Long id) {
         if (workshopMapper.selectById(id) == null) {
             throw exception(MD_WORKSHOP_NOT_EXISTS);
         }
     }
 
-    private void validateWorkshopCodeUnique(Long id, String code) {
+    /**
+     * 校验车间编码唯一
+     */
+    @VisibleForTesting
+    void validateWorkshopCodeUnique(Long id, String code) {
         MesMdWorkshopDO workshop = workshopMapper.selectByCode(code);
         if (workshop == null) {
             return;
@@ -101,7 +110,11 @@ public class MesMdWorkshopServiceImpl implements MesMdWorkshopService {
         }
     }
 
-    private void validateWorkshopNameUnique(Long id, String name) {
+    /**
+     * 校验车间名称唯一
+     */
+    @VisibleForTesting
+    void validateWorkshopNameUnique(Long id, String name) {
         MesMdWorkshopDO workshop = workshopMapper.selectByName(name);
         if (workshop == null) {
             return;
@@ -131,7 +144,7 @@ public class MesMdWorkshopServiceImpl implements MesMdWorkshopService {
 
     @Override
     public List<MesMdWorkshopDO> getWorkshopListByStatus(Integer status) {
-        return workshopMapper.selectListByStatus(status);
+        return status == null ? workshopMapper.selectList() : workshopMapper.selectListByStatus(status);
     }
 
 }

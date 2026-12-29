@@ -8,13 +8,17 @@ import cn.iocoder.yudao.module.mes.dal.mysql.home.MesHomeStatisticsMapper;
 import cn.iocoder.yudao.module.mes.enums.dv.MesDvMachineryStatusEnum;
 import cn.iocoder.yudao.module.mes.enums.pro.MesProWorkOrderStatusEnum;
 import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * MES 首页统计 Service 实现类
@@ -22,6 +26,7 @@ import java.util.*;
  * @author 芋道源码
  */
 @Service
+@Validated
 public class MesHomeStatisticsServiceImpl implements MesHomeStatisticsService {
 
     @Resource
@@ -121,7 +126,7 @@ public class MesHomeStatisticsServiceImpl implements MesHomeStatisticsService {
         List<Map<String, Object>> dbData = homeStatisticsMapper.selectDailyFeedbackTrend(beginTime, endTime);
         Map<String, Map<String, Object>> dateMap = new LinkedHashMap<>();
         for (Map<String, Object> row : dbData) {
-            dateMap.put((String) row.get("date"), row);
+            dateMap.put((String) row.get("statDate"), row);
         }
 
         // 补全所有日期（无数据的日期填 0）
@@ -148,6 +153,9 @@ public class MesHomeStatisticsServiceImpl implements MesHomeStatisticsService {
 
     // ========== 工具方法 ==========
 
+    /**
+     * 按键从统计结果里取数值，没有时返回 0
+     */
     private BigDecimal getDecimal(Map<String, BigDecimal> map, String key) {
         if (map == null || map.get(key) == null) {
             return BigDecimal.ZERO;
@@ -155,6 +163,9 @@ public class MesHomeStatisticsServiceImpl implements MesHomeStatisticsService {
         return map.get(key);
     }
 
+    /**
+     * 把查询结果里的数值转成 BigDecimal，为空时返回 0
+     */
     private BigDecimal getDecimalFromObj(Object obj) {
         if (obj == null) {
             return BigDecimal.ZERO;

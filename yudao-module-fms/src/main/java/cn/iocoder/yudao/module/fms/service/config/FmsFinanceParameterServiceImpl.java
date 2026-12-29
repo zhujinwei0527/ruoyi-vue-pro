@@ -14,6 +14,7 @@ import cn.iocoder.yudao.module.fms.dal.dataobject.config.FmsFinanceParameterDO;
 import cn.iocoder.yudao.module.fms.dal.mysql.config.FmsFinanceParameterMapper;
 import cn.iocoder.yudao.module.fms.service.config.FmsAccountSetService;
 import cn.iocoder.yudao.module.fms.service.config.FmsSubjectService;
+import com.google.common.annotations.VisibleForTesting;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.service.impl.DiffParseFunction;
 import com.mzt.logapi.starter.annotation.LogRecord;
@@ -52,7 +53,7 @@ public class FmsFinanceParameterServiceImpl implements FmsFinanceParameterServic
     @Resource
     private FmsAccountSetService accountSetService;
     @Resource
-    @Lazy // 延迟加载，避免循环依赖
+    @Lazy // 延迟，避免循环依赖报错
     private FmsSubjectService subjectService;
 
     @Override
@@ -136,7 +137,7 @@ public class FmsFinanceParameterServiceImpl implements FmsFinanceParameterServic
 
         // 3. 扩展现有科目编码并更新财务参数
         subjectService.expandSubjectCodes(accountSet.getId(), oldRules, newRules);
-        if (updateReqVO.getStandard() != null && !ObjUtil.equal(accountSet.getStandard(), updateReqVO.getStandard())) {
+        if (updateReqVO.getStandard() != null && ObjUtil.notEqual(accountSet.getStandard(), updateReqVO.getStandard())) {
             accountSetService.updateAccountSetStandard(accountSet.getId(), updateReqVO.getStandard(), userId);
         }
         // 当前页面未维护的领域参数保持原值
@@ -151,7 +152,11 @@ public class FmsFinanceParameterServiceImpl implements FmsFinanceParameterServic
                 BeanUtils.toBean(financeParameter, FmsFinanceParameterUpdateReqVO.class));
     }
 
-    private FmsFinanceParameterDO validateFinanceParameterExists(Long accountSetId) {
+    /**
+     * 校验账套的财务参数存在
+     */
+    @VisibleForTesting
+    FmsFinanceParameterDO validateFinanceParameterExists(Long accountSetId) {
         FmsFinanceParameterDO financeParameter = financeParameterMapper.selectByAccountSetId(accountSetId);
         if (financeParameter == null) {
             throw exception(FINANCE_PARAMETER_NOT_EXISTS);
@@ -159,18 +164,29 @@ public class FmsFinanceParameterServiceImpl implements FmsFinanceParameterServic
         return financeParameter;
     }
 
-    private void validateAccountSetInitialized(FmsAccountSetDO accountSet) {
+    /**
+     * 校验账套已完成初始化
+     */
+    @VisibleForTesting
+    void validateAccountSetInitialized(FmsAccountSetDO accountSet) {
         if (Boolean.TRUE.equals(accountSet.getInitialized())) {
             return;
         }
         throw exception(ACCOUNT_SET_NOT_INITIALIZED);
     }
 
+    /**
+     * 按「-」拆分科目编码规则，得到各级编码长度
+     */
     private static List<Integer> parseSubjectCodeRules(String subjectCodeRule) {
         return StrUtils.splitToInteger(subjectCodeRule, "-");
     }
 
-    private static void validateSubjectCodeRules(Integer level, List<Integer> rules) {
+    /**
+     * 校验编码规则的级数等于科目层级，且每级编码长度在允许范围内
+     */
+    @VisibleForTesting
+    static void validateSubjectCodeRules(Integer level, List<Integer> rules) {
         if (ObjUtil.notEqual(rules.size(), level) || rules.stream().anyMatch(
                 rule -> rule < SUBJECT_CODE_LENGTH_MIN || rule > SUBJECT_CODE_LENGTH_MAX)) {
             throw exception(ACCOUNT_SET_SETTINGS_RULE_INVALID);

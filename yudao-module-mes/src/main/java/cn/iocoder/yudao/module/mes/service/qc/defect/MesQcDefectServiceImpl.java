@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.qc.defect.vo.MesQcDefectPage
 import cn.iocoder.yudao.module.mes.controller.admin.qc.defect.vo.MesQcDefectSaveReqVO;
 import cn.iocoder.yudao.module.mes.dal.dataobject.qc.defect.MesQcDefectDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.qc.defect.MesQcDefectMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -62,18 +63,30 @@ public class MesQcDefectServiceImpl implements MesQcDefectService {
         defectMapper.deleteById(id);
     }
 
-    private void validateDefectExists(Long id) {
+    /**
+     * 校验缺陷类型存在
+     */
+    @VisibleForTesting
+    void validateDefectExists(Long id) {
         if (defectMapper.selectById(id) == null) {
             throw exception(QC_DEFECT_NOT_EXISTS);
         }
     }
 
-    private void validateDefectSaveData(Long id, MesQcDefectSaveReqVO reqVO) {
+    /**
+     * 校验缺陷类型的保存数据：编码、名称唯一
+     */
+    @VisibleForTesting
+    void validateDefectSaveData(Long id, MesQcDefectSaveReqVO reqVO) {
         validateDefectCodeUnique(id, reqVO.getCode());
         validateDefectNameUnique(id, reqVO.getName());
     }
 
-    private void validateDefectCodeUnique(Long id, String code) {
+    /**
+     * 校验缺陷类型编码唯一
+     */
+    @VisibleForTesting
+    void validateDefectCodeUnique(Long id, String code) {
         MesQcDefectDO defect = defectMapper.selectByCode(code);
         if (defect == null) {
             return;
@@ -83,7 +96,11 @@ public class MesQcDefectServiceImpl implements MesQcDefectService {
         }
     }
 
-    private void validateDefectNameUnique(Long id, String name) {
+    /**
+     * 校验缺陷类型名称唯一
+     */
+    @VisibleForTesting
+    void validateDefectNameUnique(Long id, String name) {
         MesQcDefectDO defect = defectMapper.selectByName(name);
         if (defect == null) {
             return;

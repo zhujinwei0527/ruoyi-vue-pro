@@ -18,6 +18,7 @@ import cn.iocoder.yudao.module.fms.controller.admin.ledger.vo.multicolumn.FmsLed
 import cn.iocoder.yudao.module.fms.controller.admin.ledger.vo.quantitydetail.FmsLedgerQuantityDetailRespVO;
 import cn.iocoder.yudao.module.fms.controller.admin.ledger.vo.quantitygeneral.FmsLedgerQuantityGeneralRespVO;
 import cn.iocoder.yudao.module.fms.controller.admin.ledger.vo.subjectbalance.FmsLedgerSubjectBalanceRespVO;
+import cn.iocoder.yudao.module.fms.dal.dataobject.config.FmsSubjectDO;
 import cn.iocoder.yudao.module.fms.service.ledger.FmsLedgerService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -50,26 +51,27 @@ public class FmsLedgerController {
     // ==================== 明细账 ====================
 
     @GetMapping("/detail/list")
-    @Operation(summary = "获得明细账")
+    @Operation(summary = "查询明细账")
     @PreAuthorize("@ss.hasPermission('fms:ledger:detail:query')")
     public CommonResult<List<FmsLedgerDetailRespVO>> getDetailList(@Valid FmsLedgerListReqVO listReqVO) {
         return success(ledgerService.getDetailList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/detail/subject-list")
-    @Operation(summary = "获得指定期间有发生额的明细账科目")
+    @Operation(summary = "查询指定期间有发生额的明细账科目列表")
+    @PreAuthorize("@ss.hasPermission('fms:ledger:detail:query')")
     public CommonResult<List<FmsSubjectRespVO>> getDetailSubjectList(@Valid FmsLedgerListReqVO listReqVO) {
-        // TODO @AI：先查询出来，list 变量；然后在去 convert；字段不多，倒是可以考虑 beanutils 去 copy 下？
-        return success(convertList(ledgerService.getDetailSubjectList(listReqVO, getLoginUserId()), subject ->
-                new FmsSubjectRespVO().setId(subject.getId()).setParentId(subject.getParentId())
-                        .setCode(subject.getCode()).setName(subject.getName()).setType(subject.getType())
-                        .setBalanceDirection(subject.getBalanceDirection()).setStatus(subject.getStatus())
-                        .setLevel(subject.getLevel()).setAuxiliaryTypeIds(subject.getAuxiliaryTypeIds())
-                        .setQuantityAccounting(subject.getQuantityAccounting()).setQuantityUnit(subject.getQuantityUnit())));
+        List<FmsSubjectDO> list = ledgerService.getDetailSubjectList(listReqVO, getLoginUserId());
+        return success(convertList(list, subject -> new FmsSubjectRespVO().setId(subject.getId())
+                .setParentId(subject.getParentId()).setCode(subject.getCode()).setName(subject.getName())
+                .setType(subject.getType()).setBalanceDirection(subject.getBalanceDirection())
+                .setStatus(subject.getStatus()).setLevel(subject.getLevel())
+                .setAuxiliaryTypeIds(subject.getAuxiliaryTypeIds()).setQuantityAccounting(subject.getQuantityAccounting())
+                .setQuantityUnit(subject.getQuantityUnit())));
     }
 
     @GetMapping("/detail/export-excel")
-    @Operation(summary = "导出明细账")
+    @Operation(summary = "导出明细账 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:detail:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportDetail(@Valid FmsLedgerListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -83,14 +85,14 @@ public class FmsLedgerController {
     // ==================== 总账 ====================
 
     @GetMapping("/general/list")
-    @Operation(summary = "获得总账")
+    @Operation(summary = "查询总账")
     @PreAuthorize("@ss.hasPermission('fms:ledger:general:query')")
     public CommonResult<List<FmsLedgerGeneralRespVO>> getGeneralList(@Valid FmsLedgerListReqVO listReqVO) {
         return success(ledgerService.getGeneralList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/general/export-excel")
-    @Operation(summary = "导出总账")
+    @Operation(summary = "导出总账 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:general:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportGeneral(@Valid FmsLedgerListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -101,14 +103,14 @@ public class FmsLedgerController {
     // ==================== 科目余额表 ====================
 
     @GetMapping("/subject-balance/list")
-    @Operation(summary = "获得科目余额表")
+    @Operation(summary = "查询科目余额表")
     @PreAuthorize("@ss.hasPermission('fms:ledger:subject-balance:query')")
     public CommonResult<List<FmsLedgerSubjectBalanceRespVO>> getSubjectBalanceList(@Valid FmsLedgerListReqVO listReqVO) {
         return success(ledgerService.getSubjectBalanceList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/subject-balance/export-excel")
-    @Operation(summary = "导出科目余额表")
+    @Operation(summary = "导出科目余额表 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:subject-balance:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportSubjectBalance(@Valid FmsLedgerListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -119,14 +121,14 @@ public class FmsLedgerController {
     // ==================== 多栏账 ====================
 
     @GetMapping("/multi-column/list")
-    @Operation(summary = "获得多栏账")
+    @Operation(summary = "查询多栏账")
     @PreAuthorize("@ss.hasPermission('fms:ledger:multi-column:query')")
     public CommonResult<FmsLedgerMultiColumnRespVO> getMultiColumn(@Valid FmsLedgerListReqVO listReqVO) {
         return success(ledgerService.getMultiColumn(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/multi-column/export-excel")
-    @Operation(summary = "导出多栏账")
+    @Operation(summary = "导出多栏账 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:multi-column:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportMultiColumn(@Valid FmsLedgerListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -139,14 +141,14 @@ public class FmsLedgerController {
     // ==================== 核算项目明细账 ====================
 
     @GetMapping("/auxiliary-detail/list")
-    @Operation(summary = "获得核算项目明细账")
+    @Operation(summary = "查询核算项目明细账")
     @PreAuthorize("@ss.hasPermission('fms:ledger:detail:query')")
     public CommonResult<List<FmsLedgerAuxiliaryDetailRespVO>> getAuxiliaryDetailList(@Valid FmsLedgerAuxiliaryListReqVO listReqVO) {
         return success(ledgerService.getAuxiliaryDetailList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/auxiliary-detail/export-excel")
-    @Operation(summary = "导出核算项目明细账")
+    @Operation(summary = "导出核算项目明细账 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:detail:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportAuxiliaryDetail(@Valid FmsLedgerAuxiliaryListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -158,14 +160,14 @@ public class FmsLedgerController {
     // ==================== 核算项目余额表 ====================
 
     @GetMapping("/auxiliary-balance/list")
-    @Operation(summary = "获得核算项目余额表")
+    @Operation(summary = "查询核算项目余额表")
     @PreAuthorize("@ss.hasPermission('fms:ledger:subject-balance:query')")
     public CommonResult<List<FmsLedgerAuxiliaryBalanceRespVO>> getAuxiliaryBalanceList(@Valid FmsLedgerAuxiliaryListReqVO listReqVO) {
         return success(ledgerService.getAuxiliaryBalanceList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/auxiliary-balance/export-excel")
-    @Operation(summary = "导出核算项目余额表")
+    @Operation(summary = "导出核算项目余额表 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:subject-balance:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportAuxiliaryBalance(@Valid FmsLedgerAuxiliaryListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -177,14 +179,14 @@ public class FmsLedgerController {
     // ==================== 数量金额明细账 ====================
 
     @GetMapping("/quantity-detail/list")
-    @Operation(summary = "获得数量金额明细账")
+    @Operation(summary = "查询数量金额明细账")
     @PreAuthorize("@ss.hasPermission('fms:ledger:detail:query')")
     public CommonResult<List<FmsLedgerQuantityDetailRespVO>> getQuantityDetailList(@Valid FmsLedgerListReqVO listReqVO) {
         return success(ledgerService.getQuantityDetailList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/quantity-detail/export-excel")
-    @Operation(summary = "导出数量金额明细账")
+    @Operation(summary = "导出数量金额明细账 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:detail:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportQuantityDetail(@Valid FmsLedgerListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -196,14 +198,14 @@ public class FmsLedgerController {
     // ==================== 数量金额总账 ====================
 
     @GetMapping("/quantity-general/list")
-    @Operation(summary = "获得数量金额总账")
+    @Operation(summary = "查询数量金额总账")
     @PreAuthorize("@ss.hasPermission('fms:ledger:general:query')")
     public CommonResult<List<FmsLedgerQuantityGeneralRespVO>> getQuantityGeneralList(@Valid FmsLedgerListReqVO listReqVO) {
         return success(ledgerService.getQuantityGeneralList(listReqVO, getLoginUserId()));
     }
 
     @GetMapping("/quantity-general/export-excel")
-    @Operation(summary = "导出数量金额总账")
+    @Operation(summary = "导出数量金额总账 Excel")
     @PreAuthorize("@ss.hasPermission('fms:ledger:general:export')")
     @ApiAccessLog(operateType = OperateTypeEnum.EXPORT)
     public void exportQuantityGeneral(@Valid FmsLedgerListReqVO listReqVO, HttpServletResponse response) throws IOException {
@@ -213,6 +215,9 @@ public class FmsLedgerController {
                         listReqVO, getLoginUserId())));
     }
 
+    /**
+     * 把科目余额树按先序展开成导出行，上级科目在前、下级科目紧随其后
+     */
     private static List<FmsLedgerSubjectBalanceRespVO> flattenSubjectBalanceList(List<FmsLedgerSubjectBalanceRespVO> list) {
         List<FmsLedgerSubjectBalanceRespVO> result = new ArrayList<>();
         list.forEach(item -> {
@@ -222,6 +227,9 @@ public class FmsLedgerController {
         return result;
     }
 
+    /**
+     * 把数量金额总账树按先序展开成导出行，只保留启用数量核算或带下级的科目
+     */
     private static List<FmsLedgerQuantityGeneralRespVO> flattenQuantityGeneralList(List<FmsLedgerQuantityGeneralRespVO> list) {
         List<FmsLedgerQuantityGeneralRespVO> result = new ArrayList<>();
         list.forEach(item -> {

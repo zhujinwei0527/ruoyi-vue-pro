@@ -1,10 +1,11 @@
 package cn.iocoder.yudao.module.member.service.signin;
 
-import cn.iocoder.yudao.module.member.controller.admin.signin.vo.config.MemberSignInConfigCreateReqVO;
-import cn.iocoder.yudao.module.member.controller.admin.signin.vo.config.MemberSignInConfigUpdateReqVO;
-import cn.iocoder.yudao.module.member.convert.signin.MemberSignInConfigConvert;
+import cn.hutool.core.util.ObjUtil;
+import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.module.member.controller.admin.signin.vo.config.MemberSignInConfigSaveReqVO;
 import cn.iocoder.yudao.module.member.dal.dataobject.signin.MemberSignInConfigDO;
 import cn.iocoder.yudao.module.member.dal.mysql.signin.MemberSignInConfigMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -13,6 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.invalidParamException;
 import static cn.iocoder.yudao.module.member.enums.ErrorCodeConstants.SIGN_IN_CONFIG_EXISTS;
 import static cn.iocoder.yudao.module.member.enums.ErrorCodeConstants.SIGN_IN_CONFIG_NOT_EXISTS;
 
@@ -29,26 +31,29 @@ public class MemberSignInConfigServiceImpl implements MemberSignInConfigService 
     private MemberSignInConfigMapper memberSignInConfigMapper;
 
     @Override
-    public Long createSignInConfig(MemberSignInConfigCreateReqVO createReqVO) {
-        // 判断是否重复插入签到天数
-        validateSignInConfigDayDuplicate(createReqVO.getDay(), null);
+    public Long createSignInConfig(MemberSignInConfigSaveReqVO createReqVO) {
+        // 校验签到天数唯一
+        validateSignInConfigDayUnique(createReqVO.getDay(), null);
 
-        // 插入
-        MemberSignInConfigDO signInConfig = MemberSignInConfigConvert.INSTANCE.convert(createReqVO);
+        // 插入（创建时不接受指定编号）
+        MemberSignInConfigDO signInConfig = BeanUtils.toBean(createReqVO, MemberSignInConfigDO.class).setId(null);
         memberSignInConfigMapper.insert(signInConfig);
         // 返回
         return signInConfig.getId();
     }
 
     @Override
-    public void updateSignInConfig(MemberSignInConfigUpdateReqVO updateReqVO) {
+    public void updateSignInConfig(MemberSignInConfigSaveReqVO updateReqVO) {
         // 校验存在
+        if (updateReqVO.getId() == null) {
+            throw invalidParamException("规则自增主键不能为空");
+        }
         validateSignInConfigExists(updateReqVO.getId());
-        // 判断是否重复插入签到天数
-        validateSignInConfigDayDuplicate(updateReqVO.getDay(), updateReqVO.getId());
+        // 校验签到天数唯一
+        validateSignInConfigDayUnique(updateReqVO.getDay(), updateReqVO.getId());
 
-        // 判断更新
-        MemberSignInConfigDO updateObj = MemberSignInConfigConvert.INSTANCE.convert(updateReqVO);
+        // 更新
+        MemberSignInConfigDO updateObj = BeanUtils.toBean(updateReqVO, MemberSignInConfigDO.class);
         memberSignInConfigMapper.updateById(updateObj);
     }
 
@@ -60,26 +65,30 @@ public class MemberSignInConfigServiceImpl implements MemberSignInConfigService 
         memberSignInConfigMapper.deleteById(id);
     }
 
-    private void validateSignInConfigExists(Long id) {
+    /**
+     * 校验签到规则存在
+     */
+    @VisibleForTesting
+    void validateSignInConfigExists(Long id) {
         if (memberSignInConfigMapper.selectById(id) == null) {
             throw exception(SIGN_IN_CONFIG_NOT_EXISTS);
         }
     }
 
     /**
-     * 校验 day 是否重复
+     * 校验签到天数没有被其它规则使用
      *
      * @param day 天
      * @param id  编号，只有更新的时候会传递
      */
-    private void validateSignInConfigDayDuplicate(Integer day, Long id) {
+    @VisibleForTesting
+    void validateSignInConfigDayUnique(Integer day, Long id) {
         MemberSignInConfigDO config = memberSignInConfigMapper.selectByDay(day);
-        // 1. 新增时，config 非空，则说明重复
-        if (id == null && config != null) {
-            throw exception(SIGN_IN_CONFIG_EXISTS);
+        if (config == null) {
+            return;
         }
-        // 2. 更新时，如果 config 非空，且 id 不相等，则说明重复
-        if (id != null && config != null && !config.getId().equals(id)) {
+        // id 为空表示新增；id 非空时，天数属于其它规则才算重复
+        if (ObjUtil.notEqual(config.getId(), id)) {
             throw exception(SIGN_IN_CONFIG_EXISTS);
         }
     }
@@ -97,7 +106,7 @@ public class MemberSignInConfigServiceImpl implements MemberSignInConfigService 
     }
 
     @Override
-    public List<MemberSignInConfigDO> getSignInConfigList(Integer status) {
+    public List<MemberSignInConfigDO> getSignInConfigListByStatus(Integer status) {
         List<MemberSignInConfigDO> list = memberSignInConfigMapper.selectListByStatus(status);
         list.sort(Comparator.comparing(MemberSignInConfigDO::getDay));
         return list;

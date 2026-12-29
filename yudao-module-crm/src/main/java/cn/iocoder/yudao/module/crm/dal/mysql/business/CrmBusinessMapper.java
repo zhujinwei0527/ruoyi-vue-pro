@@ -36,9 +36,9 @@ public interface CrmBusinessMapper extends BaseMapperX<CrmBusinessDO> {
                 .orderByDesc(CrmBusinessDO::getId));
     }
 
-    default PageResult<CrmBusinessDO> selectPageByContactId(CrmBusinessPageReqVO pageReqVO, Collection<Long> businessIds) {
+    default PageResult<CrmBusinessDO> selectPageByIds(CrmBusinessPageReqVO pageReqVO, Collection<Long> ids) {
         return selectPage(pageReqVO, new LambdaQueryWrapperX<CrmBusinessDO>()
-                .in(CrmBusinessDO::getId, businessIds) // 指定商机编号
+                .in(CrmBusinessDO::getId, ids) // 指定商机编号
                 .likeIfPresent(CrmBusinessDO::getName, pageReqVO.getName())
                 .orderByDesc(CrmBusinessDO::getId));
     }
@@ -59,7 +59,7 @@ public interface CrmBusinessMapper extends BaseMapperX<CrmBusinessDO> {
         return selectCount(CrmBusinessDO::getStatusTypeId, statusTypeId);
     }
 
-    default List<CrmBusinessDO> selectListByCustomerIdOwnerUserId(Long customerId, Long ownerUserId) {
+    default List<CrmBusinessDO> selectListByCustomerIdAndOwnerUserId(Long customerId, Long ownerUserId) {
         return selectList(new LambdaQueryWrapperX<CrmBusinessDO>()
                 .eq(CrmBusinessDO::getCustomerId, customerId)
                 .eq(CrmBusinessDO::getOwnerUserId, ownerUserId));
@@ -69,11 +69,11 @@ public interface CrmBusinessMapper extends BaseMapperX<CrmBusinessDO> {
         return selectList(CrmBusinessDO::getCustomerId, customerId);
     }
 
-    default PageResult<CrmBusinessDO> selectPage(CrmStatisticsFunnelReqVO pageVO) {
-        return selectPage(pageVO, new LambdaQueryWrapperX<CrmBusinessDO>()
-                .in(CrmBusinessDO::getOwnerUserId, pageVO.getUserIds())
-                .eqIfPresent(CrmBusinessDO::getStatusTypeId, pageVO.getStatusTypeId())
-                .betweenIfPresent(CrmBusinessDO::getCreateTime, pageVO.getTimes()));
+    default PageResult<CrmBusinessDO> selectPage(CrmStatisticsFunnelReqVO pageReqVO) {
+        return selectPage(pageReqVO, new LambdaQueryWrapperX<CrmBusinessDO>()
+                .in(CrmBusinessDO::getOwnerUserId, pageReqVO.getUserIds())
+                .eqIfPresent(CrmBusinessDO::getStatusTypeId, pageReqVO.getStatusTypeId())
+                .betweenIfPresent(CrmBusinessDO::getCreateTime, pageReqVO.getTimes()));
     }
 
 }

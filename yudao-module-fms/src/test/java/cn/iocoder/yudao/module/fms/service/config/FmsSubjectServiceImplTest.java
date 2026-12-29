@@ -55,6 +55,11 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * {@link FmsSubjectServiceImpl} 的单元测试类
+ *
+ * @author 芋道源码
+ */
 @Import(FmsSubjectServiceImpl.class)
 public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
@@ -90,11 +95,12 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testInitializeDefaultSubjects_success() {
-        // mock 数据
+        // mock 方法
         when(financeParameterService.getFinanceParameter(10L)).thenReturn(new FmsFinanceParameterDO()
                 .setSubjectCodeRule(FmsFinanceParameterDO.DEFAULT_SUBJECT_CODE_RULE));
         when(financeParameterService.convertStandardSubjectCode(anyString(), anyString()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        // mock 数据
         FmsSubjectTemplateDO parent = buildSubjectTemplate(
                 "1001", "库存现金", FmsSubjectTemplateDO.PARENT_ID_ROOT, 1);
         subjectTemplateMapper.insert(parent);
@@ -105,7 +111,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         subjectService.initializeDefaultSubjects(accountSetId);
-
         // 断言
         List<FmsSubjectDO> subjects = subjectMapper.selectListByAccountSetIdAndType(
                 accountSetId, FmsSubjectTypeEnum.ASSET.getType());
@@ -123,7 +128,7 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), ACCOUNT_SET_NOT_INITIALIZED);
-        // 断言未写入科目
+        // 断言：未写入科目
         assertEquals(0, subjectMapper.selectCount());
     }
 
@@ -147,7 +152,7 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> subjectService.importSubjectList(1L, Collections.singletonList(importVO), 10L),
                 ACCOUNT_SET_NOT_INITIALIZED);
-        // 断言未写入科目
+        // 断言：未写入科目
         assertEquals(0, subjectMapper.selectCount());
     }
 
@@ -160,7 +165,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long subjectId = subjectService.createSubject(reqVO, 10L);
-
         // 断言
         FmsSubjectDO subject = subjectMapper.selectById(subjectId);
         assertEquals(accountSetId, subject.getAccountSetId());
@@ -174,7 +178,7 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testCreateSubject_withCurrency() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
         FmsCurrencyDO currency = new FmsCurrencyDO().setId(20L).setAccountSetId(accountSetId)
@@ -187,7 +191,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long subjectId = subjectService.createSubject(reqVO, 10L);
-
         // 断言
         assertEquals(Arrays.asList(currency.getId(), currency.getId()),
                 subjectMapper.selectById(subjectId).getCurrencyIds());
@@ -195,7 +198,7 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testCreateSubject_auxiliaryTypeNotExistsInAccountSet() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         Long auxiliaryTypeId = 20L;
         mockAccountSetAccess(accountSetId);
@@ -205,14 +208,15 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "1001", "库存现金")
                 .setAuxiliaryTypeIds(Collections.singletonList(auxiliaryTypeId));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), AUXILIARY_TYPE_NOT_EXISTS);
+        // 断言
         assertNull(subjectMapper.selectByAccountSetIdAndCode(accountSetId, reqVO.getCode()));
     }
 
     @Test
     public void testCreateSubject_standardCurrencyInvalid() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
         FmsCurrencyDO currency = new FmsCurrencyDO().setId(20L).setAccountSetId(accountSetId)
@@ -223,59 +227,63 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "1001", "库存现金");
         reqVO.setCurrencyIds(Collections.singletonList(currency.getId()));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), SUBJECT_CURRENCY_INVALID);
     }
 
     @Test
     public void testCreateSubject_codeDuplicate() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         subjectMapper.insert(buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1));
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "1001", "库存现金");
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), SUBJECT_CODE_DUPLICATE);
     }
 
     @Test
     public void testCreateSubject_childCodeRuleInvalid() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "10010101", "人民币现金");
         reqVO.setParentId(parent.getId());
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), SUBJECT_CODE_RULE_INVALID);
     }
 
     @Test
     public void testCreateSubject_parentCategoryInvalid() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "100101", "人民币现金")
                 .setParentId(parent.getId()).setCategory(2);
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), SUBJECT_PARENT_INVALID);
     }
 
     @Test
     public void testCreateSubject_clearParentAuxiliaryTypeIds() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         Long auxiliaryTypeId = 20L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1)
                 .setAuxiliaryTypeIds(Collections.singletonList(auxiliaryTypeId));
         subjectMapper.insert(parent);
@@ -286,7 +294,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long subjectId = subjectService.createSubject(reqVO, 10L);
-
         // 断言
         assertTrue(subjectMapper.selectById(parent.getId()).getAuxiliaryTypeIds().isEmpty());
         assertEquals(Collections.singletonList(auxiliaryTypeId),
@@ -295,28 +302,32 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testCreateSubject_parentInUse() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
+        // mock 方法（凭证）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(parent.getId()))).thenReturn(1L);
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "100101", "人民币现金")
                 .setParentId(parent.getId());
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L), SUBJECT_PARENT_IN_USE);
     }
 
     @Test
     public void testCreateSubject_migrateParentDataSuccess() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
+        // mock 方法（凭证、期初余额、辅助核算组合）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(parent.getId()))).thenReturn(2L);
         when(initialBalanceService.getInitialBalanceCountBySubjectIds(
@@ -329,25 +340,26 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long subjectId = subjectService.createSubject(reqVO, 10L);
-
         // 断言
         FmsSubjectDO subject = subjectMapper.selectById(subjectId);
-        verify(voucherService).updateVoucherEntrySubject(eq(accountSetId), eq(parent.getId()),
+        verify(voucherService).updateVoucherEntryListSubjectBySubjectId(eq(accountSetId), eq(parent.getId()),
                 argThat(target -> target.getId().equals(subjectId)
                         && target.getCode().equals(subject.getCode())
                         && target.getParentId().equals(parent.getId())));
-        verify(initialBalanceService).updateInitialBalanceSubject(accountSetId, parent.getId(), subjectId);
-        verify(auxiliaryCombinationService).updateAuxiliaryCombinationSubject(
+        verify(initialBalanceService).updateInitialBalanceSubjectBySubjectId(accountSetId, parent.getId(), subjectId);
+        verify(auxiliaryCombinationService).updateAuxiliaryCombinationListSubjectBySubjectId(
                 accountSetId, parent.getId(), subjectId);
     }
 
     @Test
     public void testCreateSubject_migrateParentDataConfigIncompatible() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
+        // mock 方法（凭证）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(parent.getId()))).thenReturn(1L);
         // 准备参数
@@ -355,81 +367,93 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
                 .setParentId(parent.getId()).setMigrateParentData(true)
                 .setBalanceDirection(FmsDebitCreditDirectionEnum.CREDIT.getType());
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.createSubject(reqVO, 10L),
                 SUBJECT_PARENT_CONFIG_INCOMPATIBLE);
+        // 断言
         assertNull(subjectMapper.selectByAccountSetIdAndCode(accountSetId, reqVO.getCode()));
     }
 
     @Test
     public void testCreateSubject_migrateParentDataRollback() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
+        // mock 方法（凭证、期初余额）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(parent.getId()))).thenReturn(1L);
         doThrow(new IllegalStateException("迁移失败")).when(initialBalanceService)
-                .updateInitialBalanceSubject(eq(accountSetId), eq(parent.getId()), anyLong());
+                .updateInitialBalanceSubjectBySubjectId(eq(accountSetId), eq(parent.getId()), anyLong());
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, "100101", "人民币现金")
                 .setParentId(parent.getId()).setMigrateParentData(true);
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertThrows(IllegalStateException.class, () -> subjectService.createSubject(reqVO, 10L));
+        // 断言
         assertNull(subjectMapper.selectByAccountSetIdAndCode(accountSetId, reqVO.getCode()));
     }
 
     @Test
     public void testUpdateSubject_usedBalanceDirectionImmutable() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(subject);
+        // mock 方法（凭证）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(subject.getId()))).thenReturn(1L);
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, subject.getCode(), subject.getName())
                 .setId(subject.getId()).setBalanceDirection(FmsDebitCreditDirectionEnum.CREDIT.getType());
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.updateSubject(reqVO, 10L),
                 SUBJECT_USED_BALANCE_DIRECTION_IMMUTABLE);
+        // 断言
         assertEquals(subject.getBalanceDirection(), subjectMapper.selectById(subject.getId()).getBalanceDirection());
     }
 
     @Test
     public void testUpdateSubject_usedAuxiliaryImmutable() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1)
                 .setAuxiliaryTypeIds(Collections.singletonList(20L));
         subjectMapper.insert(subject);
+        // mock 方法（期初余额）
         when(initialBalanceService.getInitialBalanceCountBySubjectIds(
                 accountSetId, Collections.singletonList(subject.getId()))).thenReturn(1L);
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, subject.getCode(), subject.getName())
                 .setId(subject.getId()).setAuxiliaryTypeIds(Collections.singletonList(30L));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.updateSubject(reqVO, 10L),
                 SUBJECT_USED_AUXILIARY_IMMUTABLE);
+        // 断言
         assertEquals(Collections.singletonList(20L),
                 subjectMapper.selectById(subject.getId()).getAuxiliaryTypeIds());
     }
 
     @Test
     public void testUpdateSubject_migrateAuxiliarySuccess() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         Long typeId = 20L;
         Long itemId = 30L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(subject);
+        // mock 方法（凭证、辅助核算）
         FmsAuxiliaryTypeDO auxiliaryType = new FmsAuxiliaryTypeDO().setId(typeId)
                 .setAccountSetId(accountSetId).setType(1).setName("客户");
         FmsAuxiliaryItemDO auxiliaryItem = new FmsAuxiliaryItemDO().setId(itemId)
@@ -454,21 +478,22 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         subjectService.updateSubject(reqVO, 10L);
-
         // 断言
         assertEquals(Collections.singletonList(typeId),
                 subjectMapper.selectById(subject.getId()).getAuxiliaryTypeIds());
-        verify(voucherService).migrateVoucherEntryAuxiliaries(accountSetId, subject.getId(), combination);
+        verify(voucherService).updateVoucherEntryListAuxiliariesBySubjectId(accountSetId, subject.getId(), combination);
     }
 
     @Test
     public void testUpdateSubject_migrateAuxiliaryMissingMapping() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         Long typeId = 20L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(subject);
+        // mock 方法（凭证、辅助核算）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(subject.getId()))).thenReturn(1L);
         when(auxiliaryTypeService.validateAuxiliaryTypeList(accountSetId, Collections.singletonList(typeId)))
@@ -477,17 +502,19 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, subject.getCode(), subject.getName())
                 .setId(subject.getId()).setAuxiliaryTypeIds(Collections.singletonList(typeId));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.updateSubject(reqVO, 10L),
                 SUBJECT_AUXILIARY_MIGRATION_INVALID);
+        // 断言
         assertTrue(subjectMapper.selectById(subject.getId()).getAuxiliaryTypeIds().isEmpty());
     }
 
     @Test
     public void testUpdateSubject_nonLeafConfigImmutable() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
         subjectMapper.insert(buildSubjectDO(accountSetId, "100101", parent.getId(), 2));
@@ -495,38 +522,42 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, parent.getCode(), parent.getName())
                 .setId(parent.getId()).setCategory(2);
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.updateSubject(reqVO, 10L),
                 SUBJECT_NON_LEAF_CONFIG_IMMUTABLE);
     }
 
     @Test
     public void testUpdateSubject_quantityAccountingInUse() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1)
                 .setQuantityAccounting(true).setQuantityUnit("件");
         subjectMapper.insert(subject);
+        // mock 方法（凭证）
         when(voucherService.getVoucherEntryQuantityCountBySubjectIds(
                 accountSetId, Collections.singletonList(subject.getId()))).thenReturn(1L);
         // 准备参数
         FmsSubjectSaveReqVO reqVO = buildSubjectSaveReqVO(accountSetId, subject.getCode(), subject.getName())
                 .setId(subject.getId()).setQuantityAccounting(false);
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.updateSubject(reqVO, 10L),
                 SUBJECT_QUANTITY_ACCOUNTING_IN_USE);
     }
 
     @Test
     public void testGetSubjectUsage() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(subject);
         subjectMapper.insert(buildSubjectDO(accountSetId, "100101", subject.getId(), 2));
+        // mock 方法（凭证、期初余额、辅助核算组合）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(subject.getId()))).thenReturn(2L);
         when(initialBalanceService.getInitialBalanceCountBySubjectIds(
@@ -540,7 +571,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         FmsSubjectUsageRespVO usage = subjectService.getSubjectUsage(accountSetId, subject.getId(), 10L);
-
         // 断言
         assertEquals(1L, usage.getChildCount());
         assertEquals(2L, usage.getVoucherEntryCount());
@@ -552,44 +582,53 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testDeleteSubjectList_hasChildren() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
-        subjectMapper.insert(buildSubjectDO(accountSetId, "100101", parent.getId(), 2));
+        FmsSubjectDO child = buildSubjectDO(accountSetId, "100101", parent.getId(), 2);
+        subjectMapper.insert(child);
         // 准备参数
         FmsSubjectDeleteReqVO deleteReqVO = new FmsSubjectDeleteReqVO()
                 .setAccountSetId(accountSetId).setIds(Collections.singletonList(parent.getId()));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.deleteSubjectList(deleteReqVO, 10L), SUBJECT_HAS_CHILDREN);
+        // 断言：父子科目都未被删除
+        assertNotNull(subjectMapper.selectById(parent.getId()));
+        assertNotNull(subjectMapper.selectById(child.getId()));
     }
 
     @Test
     public void testDeleteSubjectList_inUse() {
-        // mock 数据
+        // mock 方法（账套）
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(subject);
+        // mock 方法（凭证）
         when(voucherService.getVoucherEntryCountBySubjectIds(
                 accountSetId, Collections.singletonList(subject.getId()))).thenReturn(1L);
         // 准备参数
         FmsSubjectDeleteReqVO deleteReqVO = new FmsSubjectDeleteReqVO()
                 .setAccountSetId(accountSetId).setIds(Collections.singletonList(subject.getId()));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.deleteSubjectList(deleteReqVO, 10L),
                 SUBJECT_VOUCHER_ENTRY_IN_USE, 1L);
+        // 断言
         assertNotNull(subjectMapper.selectById(subject.getId()));
     }
 
     @Test
     public void testDeleteSubjectList_success() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO subject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(subject);
         // 准备参数
@@ -598,40 +637,40 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         subjectService.deleteSubjectList(deleteReqVO, 10L);
-
         // 断言
         assertNull(subjectMapper.selectById(subject.getId()));
     }
 
     @Test
     public void testDeleteSubjectList_recreatedSameCode() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO firstSubject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(firstSubject);
         // 准备参数
         FmsSubjectDeleteReqVO firstDeleteReqVO = new FmsSubjectDeleteReqVO()
                 .setAccountSetId(accountSetId).setIds(Collections.singletonList(firstSubject.getId()));
 
-        // 删除后使用相同编码重新创建
+        // 调用：删除后使用相同编码重新创建，再删除一次
         subjectService.deleteSubjectList(firstDeleteReqVO, 10L);
         FmsSubjectDO secondSubject = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(secondSubject);
         FmsSubjectDeleteReqVO secondDeleteReqVO = new FmsSubjectDeleteReqVO()
                 .setAccountSetId(accountSetId).setIds(Collections.singletonList(secondSubject.getId()));
         subjectService.deleteSubjectList(secondDeleteReqVO, 10L);
-
         // 断言
         assertNull(subjectMapper.selectById(firstSubject.getId()));
         assertNull(subjectMapper.selectById(secondSubject.getId()));
     }
 
     @Test
-    public void testUpdateSubjectStatus_success() {
-        // mock 数据
+    public void testUpdateSubjectListStatus_success() {
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO first = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         FmsSubjectDO second = buildSubjectDO(accountSetId, "1002", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(first);
@@ -640,15 +679,17 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         subjectMapper.insert(child);
         FmsSubjectDO grandchild = buildSubjectDO(accountSetId, "10010101", child.getId(), 3);
         subjectMapper.insert(grandchild);
+        // mock 数据：没有选中的科目，不应被波及
+        FmsSubjectDO other = buildSubjectDO(accountSetId, "1003", FmsSubjectDO.PARENT_ID_ROOT, 1);
+        subjectMapper.insert(other);
         // 准备参数
         FmsSubjectStatusReqVO statusReqVO = new FmsSubjectStatusReqVO().setAccountSetId(accountSetId)
                 .setIds(Arrays.asList(first.getId(), second.getId()))
                 .setStatus(CommonStatusEnum.DISABLE.getStatus());
 
         // 调用
-        subjectService.updateSubjectStatus(statusReqVO, 10L);
-
-        // 断言
+        subjectService.updateSubjectListStatus(statusReqVO, 10L);
+        // 断言：选中的科目和它们的全部下级都已停用
         assertEquals(CommonStatusEnum.DISABLE.getStatus(),
                 subjectMapper.selectById(first.getId()).getStatus());
         assertEquals(CommonStatusEnum.DISABLE.getStatus(),
@@ -657,13 +698,17 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
                 subjectMapper.selectById(child.getId()).getStatus());
         assertEquals(CommonStatusEnum.DISABLE.getStatus(),
                 subjectMapper.selectById(grandchild.getId()).getStatus());
+        // 断言：没有选中的科目状态不变
+        assertEquals(CommonStatusEnum.ENABLE.getStatus(),
+                subjectMapper.selectById(other.getId()).getStatus());
     }
 
     @Test
     public void testGetSubjectIdListWithChildren_success() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         FmsSubjectDO parent = buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1);
         subjectMapper.insert(parent);
         FmsSubjectDO child = buildSubjectDO(accountSetId, "100101", parent.getId(), 2)
@@ -675,7 +720,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<Long> subjectIds = subjectService.getSubjectIdListWithChildren(accountSetId, parent.getId());
-
         // 断言
         assertEquals(Arrays.asList(parent.getId(), child.getId(), grandchild.getId()), subjectIds);
     }
@@ -688,10 +732,14 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         subjectMapper.insert(buildSubjectDO(2L, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1)
                 .setAuxiliaryTypeIds(Collections.singletonList(30L)));
 
-        // 调用，并断言
-        assertEquals(1L, subjectService.getSubjectCountByAuxiliaryTypeId(1L, 20L));
-        assertEquals(0L, subjectService.getSubjectCountByAuxiliaryTypeId(1L, 30L));
-        assertEquals(0L, subjectService.getSubjectCountByAuxiliaryTypeId(2L, 20L));
+        // 调用
+        Long usedCount = subjectService.getSubjectCountByAuxiliaryTypeId(1L, 20L);
+        Long unusedCount = subjectService.getSubjectCountByAuxiliaryTypeId(1L, 30L);
+        Long otherAccountSetCount = subjectService.getSubjectCountByAuxiliaryTypeId(2L, 20L);
+        // 断言
+        assertEquals(1L, usedCount);
+        assertEquals(0L, unusedCount);
+        assertEquals(0L, otherAccountSetCount);
     }
 
     @Test
@@ -702,10 +750,14 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         subjectMapper.insert(buildSubjectDO(2L, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1)
                 .setCurrencyIds(Collections.singletonList(30L)));
 
-        // 调用，并断言
-        assertEquals(1L, subjectService.getSubjectCountByCurrencyId(1L, 20L));
-        assertEquals(0L, subjectService.getSubjectCountByCurrencyId(1L, 30L));
-        assertEquals(0L, subjectService.getSubjectCountByCurrencyId(2L, 20L));
+        // 调用
+        Long usedCount = subjectService.getSubjectCountByCurrencyId(1L, 20L);
+        Long unusedCount = subjectService.getSubjectCountByCurrencyId(1L, 30L);
+        Long otherAccountSetCount = subjectService.getSubjectCountByCurrencyId(2L, 20L);
+        // 断言
+        assertEquals(1L, usedCount);
+        assertEquals(0L, unusedCount);
+        assertEquals(0L, otherAccountSetCount);
     }
 
     @Test
@@ -722,7 +774,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         // 调用
         subjectService.expandSubjectCodes(accountSetId,
                 Arrays.asList(4, 2, 2, 2), Arrays.asList(5, 3, 2, 2));
-
         // 断言
         assertEquals("10001", subjectMapper.selectById(levelOne.getId()).getCode());
         assertEquals("10001001", subjectMapper.selectById(levelTwo.getId()).getCode());
@@ -731,7 +782,7 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testImportSubjectList_success() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
         // 准备参数
@@ -743,7 +794,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         FmsSubjectImportRespVO result = subjectService.importSubjectList(accountSetId, importSubjects, 10L);
-
         // 断言
         assertEquals(2, result.getTotalCount());
         assertEquals(Arrays.asList("1001", "100101"), result.getSuccessSubjectCodes());
@@ -759,14 +809,14 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long accountSetId = 1L;
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> subjectService.importSubjectList(
                 accountSetId, Collections.emptyList(), 10L), SUBJECT_IMPORT_LIST_IS_EMPTY);
     }
 
     @Test
     public void testImportSubjectList_requiredFieldInvalid() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
         // 准备参数
@@ -777,7 +827,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         // 调用
         FmsSubjectImportRespVO result = subjectService.importSubjectList(
                 accountSetId, Collections.singletonList(importSubject), 10L);
-
         // 断言
         assertTrue(result.getSuccessSubjectCodes().isEmpty());
         assertEquals(1, result.getFailureReasons().size());
@@ -786,9 +835,10 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testImportSubjectList_partialFailure() {
-        // mock 数据
+        // mock 方法
         Long accountSetId = 1L;
         mockAccountSetAccess(accountSetId);
+        // mock 数据
         subjectMapper.insert(buildSubjectDO(accountSetId, "1001", FmsSubjectDO.PARENT_ID_ROOT, 1));
         // 准备参数
         List<FmsSubjectImportExcelVO> importSubjects = Arrays.asList(
@@ -801,7 +851,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         FmsSubjectImportRespVO result = subjectService.importSubjectList(accountSetId, importSubjects, 10L);
-
         // 断言
         assertEquals(Arrays.asList("1001", "1003"), result.getSuccessSubjectCodes());
         assertEquals(1, result.getFailureReasons().size());
@@ -809,8 +858,6 @@ public class FmsSubjectServiceImplTest extends BaseDbUnitTest {
         assertEquals("重复科目", subjectMapper.selectByAccountSetIdAndCode(accountSetId, "1001").getName());
         assertNotNull(subjectMapper.selectByAccountSetIdAndCode(accountSetId, "1003"));
     }
-
-    // ========== 随机对象 ==========
 
     private FmsSubjectSaveReqVO buildSubjectSaveReqVO(Long accountSetId, String subjectCode, String name) {
         FmsSubjectSaveReqVO reqVO = new FmsSubjectSaveReqVO();

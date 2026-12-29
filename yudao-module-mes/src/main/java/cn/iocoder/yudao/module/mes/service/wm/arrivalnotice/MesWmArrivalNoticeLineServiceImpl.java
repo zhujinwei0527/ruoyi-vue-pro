@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.wm.arrivalnotice.vo.line.Mes
 import cn.iocoder.yudao.module.mes.dal.dataobject.wm.arrivalnotice.MesWmArrivalNoticeLineDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.arrivalnotice.MesWmArrivalNoticeLineMapper;
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -31,7 +32,7 @@ public class MesWmArrivalNoticeLineServiceImpl implements MesWmArrivalNoticeLine
     private MesWmArrivalNoticeLineMapper arrivalNoticeLineMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmArrivalNoticeService arrivalNoticeService;
     @Resource
     private MesMdItemService itemService;
@@ -62,7 +63,11 @@ public class MesWmArrivalNoticeLineServiceImpl implements MesWmArrivalNoticeLine
         arrivalNoticeLineMapper.updateById(updateObj);
     }
 
-    private void validateArrivalNoticeLineSaveData(MesWmArrivalNoticeLineSaveReqVO reqVO) {
+    /**
+     * 校验到货通知单行的保存数据：到货通知单存在且为草稿，物料存在且启用
+     */
+    @VisibleForTesting
+    void validateArrivalNoticeLineSaveData(MesWmArrivalNoticeLineSaveReqVO reqVO) {
         // 校验父单据存在且为草稿状态
         arrivalNoticeService.validateArrivalNoticeExistsAndDraft(reqVO.getNoticeId());
         // 校验物料存在

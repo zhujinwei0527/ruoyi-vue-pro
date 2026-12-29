@@ -24,6 +24,7 @@ import cn.iocoder.yudao.module.mes.service.pro.workorder.MesProWorkOrderService;
 import cn.iocoder.yudao.module.mes.service.wm.itemconsume.MesWmItemConsumeService;
 import cn.iocoder.yudao.module.mes.service.wm.productproduce.MesWmProductProduceLineService;
 import cn.iocoder.yudao.module.mes.service.wm.productproduce.MesWmProductProduceService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -164,7 +165,7 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
         if (keyFlag) {
             // 4.1 需要检验：生成产出单（质量状态=待检验），更新报工状态为待检验，等质检完成回调后再入库
             if (checkFlag) {
-                // 完成时回调见：MesQcIpqcServiceImpl#finishIpqc → splitPendingAndFinishProduce + completeFeedbackFromIpqc
+                // 完成时回调见：MesQcIpqcServiceImpl#finishIpqc → MesProFeedbackService#updateFeedbackWhenIpqcFinish（内部调 splitPendingAndFinishProduce）
                 productProduceService.generateProductProduce(feedback, true);
                 feedbackMapper.updateById(new MesProFeedbackDO().setId(id)
                         .setStatus(MesProFeedbackStatusEnum.UNCHECK.getStatus()));
@@ -209,10 +210,10 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
         }
 
         // 2. 更新任务的已生产/合格/不合格数量
-        taskService.updateProducedQuantity(feedback.getTaskId(),
+        taskService.updateTaskProducedQuantityIncr(feedback.getTaskId(),
                 feedback.getFeedbackQuantity(), qualifiedQty, unqualifiedQty);
         // 3. 更新工单的已生产数量
-        workOrderService.updateProducedQuantity(feedback.getWorkOrderId(),
+        workOrderService.updateWorkOrderQuantityProducedIncr(feedback.getWorkOrderId(),
                 feedback.getFeedbackQuantity());
     }
 
@@ -227,7 +228,11 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
         return feedback;
     }
 
-    private MesProFeedbackDO validateFeedbackStatusPrepare(Long id) {
+    /**
+     * 校验报工单存在，且为草稿状态
+     */
+    @VisibleForTesting
+    MesProFeedbackDO validateFeedbackStatusPrepare(Long id) {
         MesProFeedbackDO feedback = validateFeedbackExists(id);
         if (ObjUtil.notEqual(feedback.getStatus(), MesProFeedbackStatusEnum.PREPARE.getStatus())) {
             throw exception(PRO_FEEDBACK_NOT_PREPARE);
@@ -235,7 +240,11 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
         return feedback;
     }
 
-    private MesProFeedbackDO validateFeedbackStatusApproving(Long id) {
+    /**
+     * 校验报工单存在，且为审批中状态
+     */
+    @VisibleForTesting
+    MesProFeedbackDO validateFeedbackStatusApproving(Long id) {
         MesProFeedbackDO feedback = validateFeedbackExists(id);
         if (ObjUtil.notEqual(feedback.getStatus(), MesProFeedbackStatusEnum.APPROVING.getStatus())) {
             throw exception(PRO_FEEDBACK_NOT_APPROVING);
@@ -244,12 +253,13 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
     }
 
     /**
-     * 校验报工单的业务数据（创建 & 修改共用）
+     * 校验报工单的业务数据（新增、更新共用）
      *
      * @param reqVO 报工请求
      * @return 关联的生产任务
      */
-    private MesProTaskDO validateFeedbackData(MesProFeedbackSaveReqVO reqVO) {
+    @VisibleForTesting
+    MesProTaskDO validateFeedbackData(MesProFeedbackSaveReqVO reqVO) {
         // 1. 校验工作站存在
         MesMdWorkstationDO workstation = workstationService.validateWorkstationExists(reqVO.getWorkstationId());
         if (ObjUtil.notEqual(workstation.getProcessId(), reqVO.getProcessId())) {
@@ -291,7 +301,11 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
         return task;
     }
 
-    private void validateTaskRelation(MesProTaskDO task, MesMdWorkstationDO workstation,
+    /**
+     * 校验生产任务与报工单一致：同一工单、同一工作站、同一工艺路线工序、同一物料
+     */
+    @VisibleForTesting
+    void validateTaskRelation(MesProTaskDO task, MesMdWorkstationDO workstation,
                                       MesProWorkOrderDO workOrder, MesProFeedbackSaveReqVO reqVO) {
         if (ObjUtil.notEqual(task.getWorkOrderId(), workOrder.getId())) {
             throw exception(PRO_TASK_WORK_ORDER_MISMATCH);
@@ -310,9 +324,9 @@ public class MesProFeedbackServiceImpl implements MesProFeedbackService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateProFeedbackWhenIpqcFinish(Long feedbackId, Long sourceLineId,
-                                                BigDecimal qualifiedQty, BigDecimal unqualifiedQty,
-                                                BigDecimal laborScrapQty, BigDecimal materialScrapQty, BigDecimal otherScrapQty) {
+    public void updateFeedbackWhenIpqcFinish(Long feedbackId, Long sourceLineId,
+                                             BigDecimal qualifiedQty, BigDecimal unqualifiedQty,
+                                             BigDecimal laborScrapQty, BigDecimal materialScrapQty, BigDecimal otherScrapQty) {
         // 1. 校验报工单存在且为待检验状态
         MesProFeedbackDO feedback = validateFeedbackExists(feedbackId);
         if (ObjUtil.notEqual(feedback.getStatus(), MesProFeedbackStatusEnum.UNCHECK.getStatus())) {

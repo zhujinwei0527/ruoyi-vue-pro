@@ -4,7 +4,10 @@ import cn.iocoder.yudao.framework.tenant.core.db.TenantBaseDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 /**
  * IoT 产品 DO
@@ -89,5 +92,14 @@ public class IotProductDO extends TenantBaseDO {
      * 枚举 {@link cn.iocoder.yudao.module.iot.core.enums.IotSerializeTypeEnum}
      */
     private String serializeType;
+
+    /**
+     * 数据解析脚本（JS ES5），UTF-8 不超过 32KB
+     */
+    private String scriptContent;
+    /**
+     * 是否启用数据解析脚本
+     */
+    private Boolean scriptEnabled;
 
 }

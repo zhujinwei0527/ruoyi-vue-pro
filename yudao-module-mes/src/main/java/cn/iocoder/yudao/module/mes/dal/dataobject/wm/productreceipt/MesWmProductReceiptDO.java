@@ -7,19 +7,20 @@ import cn.iocoder.yudao.module.mes.enums.wm.MesWmProductReceiptStatusEnum;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 
 /**
- * MES 产品收货（入库）单 DO
+ * MES 产品收货单 DO
  */
 @TableName("mes_wm_product_receipt")
 @KeySequence("mes_wm_product_receipt_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
@@ -38,16 +39,18 @@ import static cn.iocoder.yudao.module.pay.enums.wallet.PayWalletBizTypeEnum.PAYM
  * @author jason
  */
 @Service
+@Validated
 @Slf4j
 public class PayWalletServiceImpl implements PayWalletService {
 
     /**
-     * 通知超时时间，单位：毫秒
+     * 钱包锁的超时时间，单位：毫秒
      */
     public static final long UPDATE_TIMEOUT_MILLIS = 120 * DateUtils.SECOND_MILLIS;
 
     @Resource
     private PayWalletMapper walletMapper;
+
     @Resource
     private PayWalletLockRedisDAO lockRedisDAO;
 
@@ -64,7 +67,7 @@ public class PayWalletServiceImpl implements PayWalletService {
     @Override
     @SneakyThrows
     public PayWalletDO getOrCreateWallet(Long userId, Integer userType) {
-        PayWalletDO wallet = walletMapper.selectByUserIdAndType(userId, userType);
+        PayWalletDO wallet = walletMapper.selectByUserIdAndUserType(userId, userType);
         if (wallet == null) {
             // 使用双重检查锁，保证钱包创建并发问题
             // https://gitee.com/zhijiantianya/ruoyi-vue-pro/pulls/1475/files
@@ -88,7 +91,7 @@ public class PayWalletServiceImpl implements PayWalletService {
      */
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW)
     public PayWalletDO createWalletIfAbsent(Long userId, Integer userType) {
-        PayWalletDO wallet = walletMapper.selectByUserIdAndType(userId, userType);
+        PayWalletDO wallet = walletMapper.selectByUserIdAndUserType(userId, userType);
         if (wallet != null) {
             return wallet;
         }
@@ -260,7 +263,7 @@ public class PayWalletServiceImpl implements PayWalletService {
 
     @Override
     public void freezePrice(Long id, Integer price) {
-        int updateCounts = walletMapper.freezePrice(id, price);
+        int updateCounts = walletMapper.updateWhenFreeze(id, price);
         if (updateCounts == 0) {
             throw exception(WALLET_BALANCE_NOT_ENOUGH);
         }
@@ -268,7 +271,7 @@ public class PayWalletServiceImpl implements PayWalletService {
 
     @Override
     public void unfreezePrice(Long id, Integer price) {
-        int updateCounts = walletMapper.unFreezePrice(id, price);
+        int updateCounts = walletMapper.updateWhenUnfreeze(id, price);
         if (updateCounts == 0) {
             throw exception(WALLET_FREEZE_PRICE_NOT_ENOUGH);
         }

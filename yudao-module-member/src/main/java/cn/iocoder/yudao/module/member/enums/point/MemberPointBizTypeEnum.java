@@ -5,6 +5,7 @@ import cn.iocoder.yudao.framework.common.core.ArrayValuable;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -41,13 +42,15 @@ public enum MemberPointBizTypeEnum implements ArrayValuable<Integer> {
      */
     private final String description;
     /**
-     * 是否为扣减积分
+     * 是否为增加积分；false 表示扣减
      */
     private final boolean add;
 
+    public static final Integer[] ARRAYS = Arrays.stream(values()).map(MemberPointBizTypeEnum::getType).toArray(Integer[]::new);
+
     @Override
     public Integer[] array() {
-        return new Integer[0];
+        return ARRAYS;
     }
 
     public static MemberPointBizTypeEnum getByType(Integer type) {

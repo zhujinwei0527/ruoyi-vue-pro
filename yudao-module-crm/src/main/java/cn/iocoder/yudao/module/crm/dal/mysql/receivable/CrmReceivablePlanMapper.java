@@ -25,10 +25,9 @@ import java.util.Objects;
 public interface CrmReceivablePlanMapper extends BaseMapperX<CrmReceivablePlanDO> {
 
     default CrmReceivablePlanDO selectMaxPeriodByContractId(Long contractId) {
-        return selectOne(new LambdaQueryWrapperX<CrmReceivablePlanDO>()
+        return selectFirstOne(new LambdaQueryWrapperX<CrmReceivablePlanDO>()
                 .eq(CrmReceivablePlanDO::getContractId, contractId)
-                .orderByDesc(CrmReceivablePlanDO::getPeriod)
-                .last("LIMIT 1"));
+                .orderByDesc(CrmReceivablePlanDO::getPeriod));
     }
 
     default PageResult<CrmReceivablePlanDO> selectPageByCustomerId(CrmReceivablePlanPageReqVO reqVO) {
@@ -74,7 +73,7 @@ public interface CrmReceivablePlanMapper extends BaseMapperX<CrmReceivablePlanDO
         return selectJoinPage(pageReqVO, CrmReceivablePlanDO.class, query);
     }
 
-    default Long selectReceivablePlanCountByRemind(Long userId) {
+    default Long selectCountByRemind(Long userId) {
         MPJLambdaWrapperX<CrmReceivablePlanDO> query = new MPJLambdaWrapperX<>();
         // 我负责的 + 非公海
         CrmPermissionUtils.appendPermissionCondition(query, CrmBizTypeEnum.CRM_RECEIVABLE_PLAN.getType(),

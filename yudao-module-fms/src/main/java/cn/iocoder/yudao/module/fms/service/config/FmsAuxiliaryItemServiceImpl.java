@@ -18,6 +18,7 @@ import cn.iocoder.yudao.module.fms.enums.config.FmsAuxiliaryTypeEnum;
 import cn.iocoder.yudao.module.fms.service.config.FmsAccountSetService;
 import cn.iocoder.yudao.module.fms.service.config.FmsInitialBalanceService;
 import cn.iocoder.yudao.module.fms.service.voucher.FmsVoucherService;
+import com.google.common.annotations.VisibleForTesting;
 import cn.iocoder.yudao.module.fms.service.config.FmsVoucherTemplateService;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.starter.annotation.LogRecord;
@@ -62,13 +63,13 @@ public class FmsAuxiliaryItemServiceImpl implements FmsAuxiliaryItemService {
     @Resource
     private FmsAuxiliaryTypeService auxiliaryTypeService;
     @Resource
-    @Lazy // 延迟加载，避免循环依赖
+    @Lazy // 延迟，避免循环依赖报错
     private FmsVoucherService voucherService;
     @Resource
-    @Lazy // 延迟加载，避免循环依赖
+    @Lazy // 延迟，避免循环依赖报错
     private FmsVoucherTemplateService voucherTemplateService;
     @Resource
-    @Lazy // 延迟加载，避免循环依赖
+    @Lazy // 延迟，避免循环依赖报错
     private FmsInitialBalanceService initialBalanceService;
 
     @Override
@@ -148,8 +149,9 @@ public class FmsAuxiliaryItemServiceImpl implements FmsAuxiliaryItemService {
         if (initialBalanceCount > 0) {
             throw exception(AUXILIARY_ITEM_INITIAL_BALANCE_IN_USE, initialBalanceCount);
         }
+
         // 2. 删除派生的辅助核算组合和辅助核算项目
-        auxiliaryCombinationService.deleteAuxiliaryCombinationByAuxiliaryItemIds(accountSetId, idSet);
+        auxiliaryCombinationService.deleteAuxiliaryCombinationListByAuxiliaryItemIds(accountSetId, idSet);
         auxiliaryItemMapper.deleteByIds(ids);
 
         // 3. 记录操作日志上下文
@@ -286,7 +288,7 @@ public class FmsAuxiliaryItemServiceImpl implements FmsAuxiliaryItemService {
 
     @Override
     public Long getAuxiliaryItemCountByAuxiliaryTypeId(Long accountSetId, Long auxiliaryTypeId) {
-        return auxiliaryItemMapper.selectCountByAuxiliaryTypeId(accountSetId, auxiliaryTypeId);
+        return auxiliaryItemMapper.selectCountByAccountSetIdAndAuxiliaryTypeId(accountSetId, auxiliaryTypeId);
     }
 
     @Override
@@ -301,7 +303,11 @@ public class FmsAuxiliaryItemServiceImpl implements FmsAuxiliaryItemService {
         return items;
     }
 
-    private FmsAuxiliaryItemDO validateAuxiliaryItemExists(Long accountSetId, Long id) {
+    /**
+     * 校验辅助核算项目存在且属于指定账套
+     */
+    @VisibleForTesting
+    FmsAuxiliaryItemDO validateAuxiliaryItemExists(Long accountSetId, Long id) {
         FmsAuxiliaryItemDO auxiliaryItem = auxiliaryItemMapper.selectById(id);
         if (auxiliaryItem == null || ObjUtil.notEqual(auxiliaryItem.getAccountSetId(), accountSetId)) {
             throw exception(AUXILIARY_ITEM_NOT_EXISTS);
@@ -309,18 +315,29 @@ public class FmsAuxiliaryItemServiceImpl implements FmsAuxiliaryItemService {
         return auxiliaryItem;
     }
 
-    private void validateAuxiliaryType(Long accountSetId, Long auxiliaryTypeId) {
+    /**
+     * 校验辅助核算类别存在且属于指定账套
+     */
+    @VisibleForTesting
+    void validateAuxiliaryType(Long accountSetId, Long auxiliaryTypeId) {
         auxiliaryTypeService.validateAuxiliaryTypeList(accountSetId, Collections.singletonList(auxiliaryTypeId));
     }
 
-    private void validateAuxiliaryItemCodeUnique(Long id, Long accountSetId, Long auxiliaryTypeId, String code) {
+    /**
+     * 校验同一账套、同一类别下项目编码唯一，id 为空表示新增
+     */
+    @VisibleForTesting
+    void validateAuxiliaryItemCodeUnique(Long id, Long accountSetId, Long auxiliaryTypeId, String code) {
         FmsAuxiliaryItemDO auxiliaryItem = auxiliaryItemMapper
-                .selectByTypeIdAndCode(accountSetId, auxiliaryTypeId, code);
+                .selectByAccountSetIdAndAuxiliaryTypeIdAndCode(accountSetId, auxiliaryTypeId, code);
         if (auxiliaryItem != null && ObjUtil.notEqual(auxiliaryItem.getId(), id)) {
             throw exception(AUXILIARY_ITEM_CODE_DUPLICATE);
         }
     }
 
+    /**
+     * 构建导入结果里的行标识：行号加编码和名称
+     */
     private String buildImportLabel(Integer rowNumber, String code, String name) {
         return "第 " + rowNumber + " 行（" + StrUtil.blankToDefault(code, "未填写编码")
                 + (StrUtil.isBlank(name) ? "" : " " + name) + "）";

@@ -58,7 +58,6 @@ public class PmsKnowledgeViewRecordServiceImplTest extends BaseDbUnitTest {
         viewRecordService.createViewRecord(sourceLibraryId, type, documentId, userId);
         LocalDateTime firstViewTime = CollUtil.getFirst(viewRecordMapper.selectList()).getCreateTime();
         viewRecordService.createViewRecord(targetLibraryId, type, documentId, userId);
-
         // 断言
         assertEquals(1, viewRecordMapper.selectList().size());
         PmsKnowledgeViewRecordDO record = CollUtil.getFirst(viewRecordMapper.selectList());
@@ -81,6 +80,7 @@ public class PmsKnowledgeViewRecordServiceImplTest extends BaseDbUnitTest {
                 PmsKnowledgeObjectTypeEnum.FOLDER.getType(), folderId, todayTime));
         viewRecordMapper.insert(randomViewRecordDO(userId, libraryId,
                 PmsKnowledgeObjectTypeEnum.DOCUMENT.getType(), randomLongId(), yesterdayTime));
+        // mock 方法
         when(interactionTargetService.getReadableItemList(anyCollection(), eq(userId))).thenReturn(Arrays.asList(
                 new PmsKnowledgeInteractionItemRespVO().setId(randomLongId())
                         .setType(PmsKnowledgeObjectTypeEnum.FOLDER.getType()).setEntityId(folderId)
@@ -91,7 +91,6 @@ public class PmsKnowledgeViewRecordServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         PmsKnowledgeRecentListRespVO recentItems = viewRecordService.getRecentViewRecordList(null, userId);
-
         // 断言
         assertEquals(1, recentItems.getTodayItems().size());
         assertEquals(folderId, CollUtil.getFirst(recentItems.getTodayItems()).getEntityId());
@@ -100,7 +99,7 @@ public class PmsKnowledgeViewRecordServiceImplTest extends BaseDbUnitTest {
     }
 
     @Test
-    public void testDeleteViewRecordsByEntityIds() {
+    public void testDeleteViewRecordListByEntityIds() {
         // mock 数据
         Long userId = randomLongId();
         Long libraryId = randomLongId();
@@ -112,16 +111,15 @@ public class PmsKnowledgeViewRecordServiceImplTest extends BaseDbUnitTest {
                 PmsKnowledgeObjectTypeEnum.DOCUMENT.getType(), documentId, LocalDateTime.now()));
 
         // 调用
-        viewRecordService.deleteViewRecordsByEntityIds(Collections.singleton(folderId),
+        viewRecordService.deleteViewRecordListByEntityIds(Collections.singleton(folderId),
                 Collections.singleton(documentId));
-
         // 断言
         assertTrue(CollUtil.isEmpty(viewRecordMapper.selectListByUserIdAndCreateTimeAfter(
                 userId, LocalDateTime.now().minusDays(1))));
     }
 
     @Test
-    public void testUpdateViewRecordLibraryIdByEntityIds() {
+    public void testUpdateViewRecordListLibraryIdByEntityIds() {
         // mock 数据
         Long userId = randomLongId();
         Long sourceLibraryId = randomLongId();
@@ -138,16 +136,13 @@ public class PmsKnowledgeViewRecordServiceImplTest extends BaseDbUnitTest {
         viewRecordMapper.insert(otherRecord);
 
         // 调用
-        viewRecordService.updateViewRecordLibraryIdByEntityIds(Collections.singleton(entityId),
+        viewRecordService.updateViewRecordListLibraryIdByEntityIds(Collections.singleton(entityId),
                 Collections.singleton(entityId), targetLibraryId);
-
         // 断言
         assertEquals(targetLibraryId, viewRecordMapper.selectById(folderRecord.getId()).getLibraryId());
         assertEquals(targetLibraryId, viewRecordMapper.selectById(fileRecord.getId()).getLibraryId());
         assertEquals(sourceLibraryId, viewRecordMapper.selectById(otherRecord.getId()).getLibraryId());
     }
-
-    // ========== 随机对象 ==========
 
     private PmsKnowledgeViewRecordDO randomViewRecordDO(Long userId, Long libraryId, Integer type,
                                                         Long entityId, LocalDateTime createTime) {

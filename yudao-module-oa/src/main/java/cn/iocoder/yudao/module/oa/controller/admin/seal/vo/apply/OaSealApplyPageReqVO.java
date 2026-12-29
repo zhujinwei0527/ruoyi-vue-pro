@@ -2,8 +2,9 @@ package cn.iocoder.yudao.module.oa.controller.admin.seal.vo.apply;
 
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import io.swagger.v3.oas.annotations.media.Schema;
+import javax.validation.constraints.Size;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
+
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDateTime;
@@ -11,7 +12,6 @@ import java.time.LocalDateTime;
 import static cn.iocoder.yudao.framework.common.util.date.DateUtils.FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND;
 
 @Data
-@EqualsAndHashCode(callSuper = true)
 @Schema(description = "管理后台 - 用印申请分页 Request VO")
 public class OaSealApplyPageReqVO extends PageParam {
 
@@ -29,10 +29,12 @@ public class OaSealApplyPageReqVO extends PageParam {
 
     @Schema(description = "创建时间范围")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "创建时间范围格式不正确")
     private LocalDateTime[] createTime;
 
     @Schema(description = "预计用印时间范围", example = "[\"2026-09-11 09:00:00\", \"2026-09-11 18:00:00\"]")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "预计用印时间范围格式不正确")
     private LocalDateTime[] expectedUseTime;
 
     @Schema(description = "审批状态", example = "-1")

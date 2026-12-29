@@ -1,10 +1,11 @@
 package cn.iocoder.yudao.module.wms.service.order.movement;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.number.MoneyUtils;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.framework.common.util.object.ObjectUtils;
 import cn.iocoder.yudao.module.wms.controller.admin.order.movement.vo.detail.WmsMovementOrderDetailSaveReqVO;
 import cn.iocoder.yudao.module.wms.controller.admin.order.movement.vo.order.WmsMovementOrderPageReqVO;
 import cn.iocoder.yudao.module.wms.controller.admin.order.movement.vo.order.WmsMovementOrderSaveReqVO;
@@ -14,8 +15,9 @@ import cn.iocoder.yudao.module.wms.dal.mysql.order.movement.WmsMovementOrderMapp
 import cn.iocoder.yudao.module.wms.enums.order.WmsOrderStatusEnum;
 import cn.iocoder.yudao.module.wms.enums.order.WmsOrderTypeEnum;
 import cn.iocoder.yudao.module.wms.service.inventory.WmsInventoryService;
-import cn.iocoder.yudao.module.wms.service.inventory.dto.WmsInventoryChangeReqDTO;
+import cn.iocoder.yudao.module.wms.service.inventory.bo.WmsInventoryChangeReqBO;
 import cn.iocoder.yudao.module.wms.service.md.warehouse.WmsWarehouseService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -39,6 +41,7 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
 
     @Resource
     private WmsMovementOrderMapper movementOrderMapper;
+
     @Resource
     private WmsMovementOrderDetailService movementOrderDetailService;
     @Resource
@@ -87,15 +90,15 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
     public void deleteMovementOrder(Long id) {
         // 1. 校验存在，且可删除
         WmsMovementOrderDO order = validateMovementOrderExists(id);
-        if (ObjectUtil.notEqual(order.getStatus(), WmsOrderStatusEnum.PREPARE.getStatus())
-                && ObjectUtil.notEqual(order.getStatus(), WmsOrderStatusEnum.CANCELED.getStatus())) {
+        if (ObjectUtils.notEqualsAny(order.getStatus(),
+                WmsOrderStatusEnum.PREPARE.getStatus(), WmsOrderStatusEnum.CANCELED.getStatus())) {
             throw exception(MOVEMENT_ORDER_STATUS_NOT_DELETABLE);
         }
 
         // 2.1 删除移库单
         movementOrderMapper.deleteById(id);
         // 2.2 删除移库单明细
-        movementOrderDetailService.deleteMovementOrderDetailListByOrderId(id);
+        movementOrderDetailService.deleteMovementOrderDetailByOrderId(id);
     }
 
     @Override
@@ -144,28 +147,49 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
         return movementOrderMapper.selectCountByWarehouseId(warehouseId);
     }
 
-    private void validateMovementOrderSaveData(WmsMovementOrderSaveReqVO reqVO) {
+    /**
+     * 校验移库单的保存数据：单号唯一、来源和目标仓库存在且不相同
+     *
+     * @param reqVO 移库单保存信息
+     */
+    @VisibleForTesting
+    void validateMovementOrderSaveData(WmsMovementOrderSaveReqVO reqVO) {
         // 校验移库单号唯一
         validateMovementOrderNoUnique(reqVO.getId(), reqVO.getNo());
         // 校验仓库存在
         warehouseService.validateWarehouseExists(reqVO.getSourceWarehouseId());
         warehouseService.validateWarehouseExists(reqVO.getTargetWarehouseId());
         // 校验来源和目标不能相同
-        if (ObjectUtil.equal(reqVO.getSourceWarehouseId(), reqVO.getTargetWarehouseId())) {
+        if (ObjUtil.equals(reqVO.getSourceWarehouseId(), reqVO.getTargetWarehouseId())) {
             throw exception(MOVEMENT_ORDER_WAREHOUSE_SAME);
         }
     }
 
-    private void validateMovementOrderNoUnique(Long id, String no) {
+    /**
+     * 校验移库单号唯一
+     *
+     * @param id 移库单编号，新增时为空
+     * @param no 移库单号
+     */
+    @VisibleForTesting
+    void validateMovementOrderNoUnique(Long id, String no) {
         WmsMovementOrderDO order = movementOrderMapper.selectByNo(no);
         if (order == null) {
             return;
         }
-        if (id == null || ObjectUtil.notEqual(order.getId(), id)) {
+        if (ObjUtil.notEqual(order.getId(), id)) {
             throw exception(MOVEMENT_ORDER_NO_DUPLICATE);
         }
     }
 
+    /**
+     * 计算并填充移库单的总数量、总金额
+     *
+     * 明细的行金额为空时，按单价 × 数量计算；仍为空的明细不计入总金额
+     *
+     * @param order 移库单
+     * @param reqVO 移库单保存信息
+     */
     private void fillMovementOrderTotal(WmsMovementOrderDO order, WmsMovementOrderSaveReqVO reqVO) {
         BigDecimal totalQuantity = BigDecimal.ZERO;
         BigDecimal totalPrice = BigDecimal.ZERO;
@@ -184,6 +208,16 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
         order.setTotalQuantity(totalQuantity).setTotalPrice(totalPrice);
     }
 
+    /**
+     * 获得明细的行金额
+     *
+     * 优先取明细上已有的行金额；为空时按单价 × 数量计算，单价或数量为空则返回 null
+     *
+     * @param quantity 数量
+     * @param price 单价
+     * @param totalPrice 明细上的行金额
+     * @return 行金额
+     */
     private static BigDecimal getDetailTotalPrice(BigDecimal quantity, BigDecimal price, BigDecimal totalPrice) {
         if (totalPrice != null) {
             return totalPrice;
@@ -191,7 +225,14 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
         return MoneyUtils.priceMultiply(price, quantity);
     }
 
-    private WmsMovementOrderDO validateMovementOrderExists(Long id) {
+    /**
+     * 校验移库单存在
+     *
+     * @param id 移库单编号
+     * @return 移库单
+     */
+    @VisibleForTesting
+    WmsMovementOrderDO validateMovementOrderExists(Long id) {
         WmsMovementOrderDO order = id == null ? null : movementOrderMapper.selectById(id);
         if (order == null) {
             throw exception(MOVEMENT_ORDER_NOT_EXISTS);
@@ -205,9 +246,10 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
      * @param id 移库单编号
      * @return 移库单
      */
-    private WmsMovementOrderDO validateMovementOrderPrepare(Long id) {
+    @VisibleForTesting
+    WmsMovementOrderDO validateMovementOrderPrepare(Long id) {
         WmsMovementOrderDO order = validateMovementOrderExists(id);
-        if (ObjectUtil.notEqual(order.getStatus(), WmsOrderStatusEnum.PREPARE.getStatus())) {
+        if (ObjUtil.notEqual(order.getStatus(), WmsOrderStatusEnum.PREPARE.getStatus())) {
             throw exception(MOVEMENT_ORDER_STATUS_NOT_PREPARE);
         }
         return order;
@@ -220,22 +262,28 @@ public class WmsMovementOrderServiceImpl implements WmsMovementOrderService {
      * @param details 移库单明细列表
      */
     private void changeInventory(WmsMovementOrderDO order, List<WmsMovementOrderDetailDO> details) {
-        List<WmsInventoryChangeReqDTO.Item> items = new ArrayList<>(details.size() * 2);
+        List<WmsInventoryChangeReqBO.Item> items = new ArrayList<>(details.size() * 2);
         for (WmsMovementOrderDetailDO detail : details) {
             BigDecimal detailTotalPrice = getDetailTotalPrice(detail.getQuantity(), detail.getPrice(),
                     detail.getTotalPrice());
-            items.add(BeanUtils.toBean(detail, WmsInventoryChangeReqDTO.Item.class)
+            items.add(BeanUtils.toBean(detail, WmsInventoryChangeReqBO.Item.class)
                     .setWarehouseId(detail.getSourceWarehouseId()).setQuantity(detail.getQuantity().negate())
                     .setTotalPrice(negate(detailTotalPrice)));
-            items.add(BeanUtils.toBean(detail, WmsInventoryChangeReqDTO.Item.class)
+            items.add(BeanUtils.toBean(detail, WmsInventoryChangeReqBO.Item.class)
                     .setWarehouseId(detail.getTargetWarehouseId()).setQuantity(detail.getQuantity())
                     .setTotalPrice(detailTotalPrice));
         }
-        inventoryService.changeInventory(new WmsInventoryChangeReqDTO()
+        inventoryService.changeInventory(new WmsInventoryChangeReqBO()
                 .setOrderId(order.getId()).setOrderNo(order.getNo())
                 .setOrderType(WmsOrderTypeEnum.MOVEMENT.getType()).setItems(items));
     }
 
+    /**
+     * 取相反数，空值原样返回
+     *
+     * @param value 数值
+     * @return 相反数
+     */
     private static BigDecimal negate(BigDecimal value) {
         return value == null ? null : value.negate();
     }

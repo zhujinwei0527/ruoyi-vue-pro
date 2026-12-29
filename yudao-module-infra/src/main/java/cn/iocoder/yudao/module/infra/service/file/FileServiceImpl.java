@@ -5,7 +5,7 @@ import cn.hutool.core.date.LocalDateTimeUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.DigestUtil;
@@ -22,15 +22,24 @@ import cn.iocoder.yudao.module.infra.framework.file.core.utils.FilePathUtils;
 import cn.iocoder.yudao.module.infra.framework.file.core.utils.FileTypeUtils;
 import com.google.common.annotations.VisibleForTesting;
 import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.tika.mime.MimeTypes;
 import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.util.Collections;
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import static cn.hutool.core.date.DatePattern.PURE_DATE_PATTERN;
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertList;
 import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.*;
 
 /**
@@ -39,6 +48,8 @@ import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.*;
  * @author 芋道源码
  */
 @Service
+@Validated
+@Slf4j
 public class FileServiceImpl implements FileService {
 
     /**
@@ -65,6 +76,14 @@ public class FileServiceImpl implements FileService {
     ));
 
     /**
+     * 允许上传的二进制文件后缀，例如说 IoT OTA 固件的 .bin
+     *
+     * 为什么不直接放行 application/octet-stream？它也是所有未知后缀、未知内容的识别结果，放行后等于不限制类型。
+     * 所以只放行这里的后缀，并且上传内容也必须识别为 application/octet-stream（不能是可执行文件、脚本、HTML 等）
+     */
+    private static final Set<String> ALLOWED_BINARY_EXTENSIONS = Collections.singleton("bin");
+
+    /**
      * 上传文件的前缀，是否包含日期（yyyyMMdd）
      *
      * 目的：按照日期，进行分目录
@@ -86,10 +105,10 @@ public class FileServiceImpl implements FileService {
     static boolean PATH_SUFFIX_AS_DIRECTORY = true;
 
     @Resource
-    private FileConfigService fileConfigService;
+    private FileMapper fileMapper;
 
     @Resource
-    private FileMapper fileMapper;
+    private FileConfigService fileConfigService;
 
     @Override
     public PageResult<FileDO> getFilePage(FilePageReqVO pageReqVO) {
@@ -107,22 +126,12 @@ public class FileServiceImpl implements FileService {
             throw exception(FILE_IS_EMPTY);
         }
         type = FileTypeUtils.getMineType(content, name);
-        String nameType = StrUtil.isNotEmpty(FileUtil.extName(name)) ? validateFileType(name) : null;
-        if (!ALLOWED_FILE_TYPES.contains(type)
-                || (FileTypeUtils.isImage(nameType) && ObjectUtil.notEqual(type, nameType))) {
-            throw exception(FILE_TYPE_NOT_ALLOWED);
-        }
+        validateContentType(type, name);
         // 1.2.2 处理 name 为空的情况
         if (StrUtil.isEmpty(name)) {
             name = DigestUtil.sha256Hex(content);
         }
-        if (StrUtil.isEmpty(FileUtil.extName(name))) {
-            // 如果 name 没有后缀 type，则补充后缀
-            String extension = FileTypeUtils.getExtension(type);
-            if (StrUtil.isNotEmpty(extension)) {
-                name = name + extension;
-            }
-        }
+        name = appendExtension(name, type);
 
         // 2.1 生成上传的 path，需要保证唯一
         String path = generateUploadPath(name, directory);
@@ -138,6 +147,110 @@ public class FileServiceImpl implements FileService {
         return url;
     }
 
+    @Override
+    @SneakyThrows
+    public String createFile(InputStream content, long size, String name, String directory, String type) {
+        // 1.1 处理 name 的合法性，禁止携带目录路径
+        name = FilePathUtils.validateFileName(name);
+        if (size <= 0) {
+            throw exception(FILE_IS_EMPTY);
+        }
+        File tempFile = null;
+        try {
+            // 1.2 name 为空时按内容摘要命名：先边读边写到临时文件计算摘要，再从临时文件上传，不把整个文件读入内存
+            if (StrUtil.isEmpty(name)) {
+                tempFile = FileUtil.createTempFile();
+                FileUtil.writeFromStream(content, tempFile, false);
+                name = DigestUtil.sha256Hex(tempFile);
+                size = tempFile.length();
+            }
+            try (InputStream tempInput = tempFile != null ? FileUtil.getInputStream(tempFile) : null) {
+                // 支持 mark / reset，类型探测只读取文件头部，读取后重置，上传时不丢失头部内容
+                InputStream input = new BufferedInputStream(tempInput != null ? tempInput : content);
+                return doCreateFile(input, size, name, directory);
+            }
+        } finally {
+            FileUtil.del(tempFile);
+        }
+    }
+
+    /**
+     * 上传文件到 master 存储器，并保存文件记录
+     *
+     * content 必须支持 mark / reset。探测类型时只读取头部，读取后重置，上传时不丢失内容。
+     * 文件类型按实际内容识别，不信任客户端传入的类型。上传成功后才写数据库。
+     *
+     * @param content   文件内容
+     * @param size      文件大小
+     * @param name      原文件名
+     * @param directory 目录，允许空
+     * @return 文件访问地址
+     */
+    private String doCreateFile(InputStream content, long size, String name, String directory) throws Exception {
+        // 1.1 校验文件内容非空和实际类型，不信任客户端传入的 type
+        content.mark(1);
+        if (content.read() < 0) {
+            throw exception(FILE_IS_EMPTY);
+        }
+        content.reset();
+        String type = FileTypeUtils.getMineType(content, name);
+        validateContentType(type, name);
+        // 1.2 如果 name 没有后缀，则按类型补充后缀
+        name = appendExtension(name, type);
+
+        // 2.1 生成上传的 path，需要保证唯一
+        String path = generateUploadPath(name, directory);
+        // 2.2 边读边写到文件存储器
+        FileClient client = fileConfigService.getMasterFileClient();
+        Assert.notNull(client, "客户端(master) 不能为空");
+        String url = client.upload(content, size, path, type);
+
+        // 3. 保存到数据库
+        fileMapper.insert(new FileDO().setConfigId(client.getId())
+                .setName(name).setPath(path).setUrl(url)
+                .setType(type).setSize(size));
+        return url;
+    }
+
+    /**
+     * 校验文件的实际类型：必须在允许上传的类型内，且图片、二进制文件的后缀与实际类型一致
+     *
+     * @param type 文件内容探测的类型
+     * @param name 文件名
+     */
+    @VisibleForTesting
+    void validateContentType(String type, String name) {
+        String nameType = StrUtil.isNotEmpty(FileUtil.extName(name)) ? validateFileType(name) : null;
+        if (!isAllowedFileType(type, name)
+                // 图片、二进制文件（例如说 .bin 固件）：内容识别的类型，必须与后缀一致
+                || ((FileTypeUtils.isImage(nameType) || isAllowedBinaryFile(nameType, name))
+                    && ObjUtil.notEqual(type, nameType))) {
+            throw exception(FILE_TYPE_NOT_ALLOWED);
+        }
+    }
+
+    /**
+     * 如果 name 没有后缀，则按文件类型补充后缀
+     *
+     * @param name 文件名
+     * @param type 文件类型
+     * @return 文件名
+     */
+    private static String appendExtension(String name, String type) {
+        if (StrUtil.isNotEmpty(FileUtil.extName(name))) {
+            return name;
+        }
+        String extension = FileTypeUtils.getExtension(type);
+        return StrUtil.isNotEmpty(extension) ? name + extension : name;
+    }
+
+    /**
+     * 生成上传的文件路径：按配置拼接日期前缀、唯一后缀和目录
+     *
+     * @param name      文件名
+     * @param directory 目录，允许空
+     * @return 文件路径
+     */
     @VisibleForTesting
     String generateUploadPath(String name, String directory) {
         // 1.1 处理 name 和 directory 的合法性
@@ -202,13 +315,22 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
+    public List<String> presignGetUrlList(List<String> urls, Integer expirationSeconds) {
+        if (CollUtil.isEmpty(urls)) {
+            return Collections.emptyList();
+        }
+        FileClient fileClient = fileConfigService.getMasterFileClient();
+        return convertList(urls, url -> fileClient.presignGetUrl(url, expirationSeconds));
+    }
+
+    @Override
     public Long createFile(FileCreateReqVO createReqVO) {
         // 1.1 校验参数的合法性
         FilePathUtils.validatePath(createReqVO.getPath());
         createReqVO.setName(FilePathUtils.validateFileName(createReqVO.getName()));
         // 1.2 校验原文件名和存储路径的类型，前端直传不校验文件内容
         String type = validateFileType(createReqVO.getName());
-        if (ObjectUtil.notEqual(type, validateFileType(FileUtil.getName(createReqVO.getPath())))) {
+        if (ObjUtil.notEqual(type, validateFileType(FileUtil.getName(createReqVO.getPath())))) {
             throw exception(FILE_TYPE_NOT_ALLOWED);
         }
         createReqVO.setType(type);
@@ -221,12 +343,49 @@ public class FileServiceImpl implements FileService {
         return file.getId();
     }
 
-    private String validateFileType(String name) {
+    /**
+     * 按文件名后缀获得类型，并校验它允许上传
+     *
+     * 不允许时抛出 FILE_TYPE_NOT_ALLOWED。
+     *
+     * @param name 文件名
+     * @return 文件类型
+     */
+    @VisibleForTesting
+    String validateFileType(String name) {
         String type = FileTypeUtils.getMineType(name);
-        if (!ALLOWED_FILE_TYPES.contains(type)) {
+        if (!isAllowedFileType(type, name)) {
             throw exception(FILE_TYPE_NOT_ALLOWED);
         }
         return type;
+    }
+
+    /**
+     * 判断文件类型是否允许上传：在允许的类型内，或是允许的二进制文件
+     *
+     * @param type 文件类型
+     * @param name 文件名
+     * @return 是否允许
+     */
+    private static boolean isAllowedFileType(String type, String name) {
+        return ALLOWED_FILE_TYPES.contains(type) || isAllowedBinaryFile(type, name);
+    }
+
+    /**
+     * 判断是否是允许上传的二进制文件，例如说 .bin 固件
+     *
+     * 只有类型识别为 application/octet-stream 时，才按后缀白名单放行。后缀不区分大小写。
+     *
+     * @param type 文件类型
+     * @param name 文件名
+     * @return 是否允许
+     */
+    private static boolean isAllowedBinaryFile(String type, String name) {
+        if (ObjUtil.notEqual(type, MimeTypes.OCTET_STREAM)) {
+            return false;
+        }
+        String extension = FileUtil.extName(name);
+        return StrUtil.isNotEmpty(extension) && ALLOWED_BINARY_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -253,22 +412,36 @@ public class FileServiceImpl implements FileService {
     @Override
     @SneakyThrows
     public void deleteFileList(List<Long> ids) {
-        // 删除文件
+        if (CollUtil.isEmpty(ids)) {
+            return;
+        }
+        // 1. 先校验全部文件的路径和客户端，避免删除了部分文件存储器中的文件后才失败
         List<FileDO> files = fileMapper.selectByIds(ids);
+        List<FileClient> clients = new ArrayList<>(files.size());
         for (FileDO file : files) {
             FilePathUtils.validatePath(file.getPath());
-            // 获取客户端
             FileClient client = fileConfigService.getFileClient(file.getConfigId());
-            Assert.notNull(client, "客户端({}) 不能为空", file.getPath());
-            // 删除文件
-            client.delete(file.getPath());
+            Assert.notNull(client, "客户端({}) 不能为空", file.getConfigId());
+            clients.add(client);
         }
 
-        // 删除记录
+        // 2.1 从文件存储器中删除
+        for (int i = 0; i < files.size(); i++) {
+            clients.get(i).delete(files.get(i).getPath());
+        }
+
+        // 2.2 删除记录
         fileMapper.deleteByIds(ids);
     }
 
-    private FileDO validateFileExists(Long id) {
+    /**
+     * 校验文件是否存在
+     *
+     * @param id 文件编号
+     * @return 文件
+     */
+    @VisibleForTesting
+    FileDO validateFileExists(Long id) {
         FileDO fileDO = fileMapper.selectById(id);
         if (fileDO == null) {
             throw exception(FILE_NOT_EXISTS);
@@ -286,6 +459,36 @@ public class FileServiceImpl implements FileService {
         Assert.notNull(client, "客户端({}) 不能为空", configId);
         // 2.2 获取文件内容
         return client.getContent(path);
+    }
+
+    @Override
+    public byte[] getFileContentByUrl(String url, long maxBytes) {
+        // 1. 按访问地址查文件记录，同一地址有多条时取查询结果的最后一条；记录的大小超过上限时不读取。查库异常直接抛出
+        FileDO file = CollUtil.getLast(fileMapper.selectList(FileDO::getUrl, url));
+        if (file == null || (file.getSize() != null && file.getSize() > maxBytes)) {
+            return null;
+        }
+
+        // 2. 经文件存储器读取内容，实际内容超过上限时丢弃；读取失败时返回 null。日志只记文件编号，地址可能带签名参数
+        try {
+            byte[] content = getFileContent(file.getConfigId(), file.getPath());
+            return content == null || content.length > maxBytes ? null : content;
+        } catch (Exception ex) {
+            log.warn("[getFileContentByUrl][fileId({}) 读取文件存储失败]", file.getId(), ex);
+            return null;
+        }
+    }
+
+    @Override
+    public InputStream getFileStream(Long configId, String path) throws Exception {
+        // 1. 校验路径合法性
+        FilePathUtils.validatePath(path);
+
+        // 2.1 获取客户端
+        FileClient client = fileConfigService.getFileClient(configId);
+        Assert.notNull(client, "客户端({}) 不能为空", configId);
+        // 2.2 打开文件流，由调用方关闭
+        return client.getStream(path);
     }
 
     @Override

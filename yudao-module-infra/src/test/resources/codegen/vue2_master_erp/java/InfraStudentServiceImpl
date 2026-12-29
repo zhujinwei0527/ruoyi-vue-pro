@@ -74,7 +74,7 @@ public class InfraStudentServiceImpl implements InfraStudentService {
 
     @Override
         @Transactional(rollbackFor = Exception.class)
-    public void deleteStudentListByIds(List<Long> ids) {
+    public void deleteStudentList(List<Long> ids) {
         // 删除
         studentMapper.deleteByIds(ids);
     
@@ -99,8 +99,6 @@ public class InfraStudentServiceImpl implements InfraStudentService {
     public PageResult<InfraStudentDO> getStudentPage(InfraStudentPageReqVO pageReqVO) {
         return studentMapper.selectPage(pageReqVO);
     }
-
-    // ==================== 子表（学生联系人） ====================
 
     @Override
     public PageResult<InfraStudentContactDO> getStudentContactPage(PageParam pageReqVO, Long studentId) {
@@ -130,7 +128,7 @@ public class InfraStudentServiceImpl implements InfraStudentService {
     }
 
 	@Override
-	public void deleteStudentContactListByIds(List<Long> ids) {
+	public void deleteStudentContactList(List<Long> ids) {
         // 删除
         studentContactMapper.deleteByIds(ids);
 	}
@@ -151,10 +149,8 @@ public class InfraStudentServiceImpl implements InfraStudentService {
     }
 
 	private void deleteStudentContactByStudentIds(List<Long> studentIds) {
-        studentContactMapper.deleteByStudentIds(studentIds);
+        studentContactMapper.deleteListByStudentIds(studentIds);
 	}
-
-    // ==================== 子表（学生班主任） ====================
 
     @Override
     public PageResult<InfraStudentTeacherDO> getStudentTeacherPage(PageParam pageReqVO, Long studentId) {
@@ -189,7 +185,7 @@ public class InfraStudentServiceImpl implements InfraStudentService {
     }
 
 	@Override
-	public void deleteStudentTeacherListByIds(List<Long> ids) {
+	public void deleteStudentTeacherList(List<Long> ids) {
         // 删除
         studentTeacherMapper.deleteByIds(ids);
 	}
@@ -210,7 +206,7 @@ public class InfraStudentServiceImpl implements InfraStudentService {
     }
 
 	private void deleteStudentTeacherByStudentIds(List<Long> studentIds) {
-        studentTeacherMapper.deleteByStudentIds(studentIds);
+        studentTeacherMapper.deleteListByStudentIds(studentIds);
 	}
 
 }

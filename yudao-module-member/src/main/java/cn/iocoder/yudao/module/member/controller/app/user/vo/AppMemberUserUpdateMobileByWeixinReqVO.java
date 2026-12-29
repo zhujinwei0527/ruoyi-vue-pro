@@ -5,7 +5,7 @@ import lombok.Data;
 
 import javax.validation.constraints.NotEmpty;
 
-@Schema(description = "用户 APP - 基于微信小程序的授权码，修改手机 Request VO")
+@Schema(description = "用户 App - 基于微信小程序的授权码，更新手机 Request VO")
 @Data
 public class AppMemberUserUpdateMobileByWeixinReqVO {
 

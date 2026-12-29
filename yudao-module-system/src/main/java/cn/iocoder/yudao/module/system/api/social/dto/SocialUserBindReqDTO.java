@@ -11,7 +11,7 @@ import javax.validation.constraints.NotEmpty;
 import javax.validation.constraints.NotNull;
 
 /**
- * 取消绑定社交用户 Request DTO
+ * 社交绑定 Request DTO，使用 code 授权码
  *
  * @author 芋道源码
  */
@@ -27,6 +27,8 @@ public class SocialUserBindReqDTO {
     private Long userId;
     /**
      * 用户类型
+     *
+     * 枚举 {@link UserTypeEnum}
      */
     @InEnum(UserTypeEnum.class)
     @NotNull(message = "用户类型不能为空")
@@ -34,6 +36,8 @@ public class SocialUserBindReqDTO {
 
     /**
      * 社交平台的类型
+     *
+     * 枚举 {@link SocialTypeEnum}
      */
     @InEnum(SocialTypeEnum.class)
     @NotNull(message = "社交平台的类型不能为空")
@@ -48,5 +52,11 @@ public class SocialUserBindReqDTO {
      */
     @NotNull(message = "state 不能为空")
     private String state;
+    /**
+     * 发起授权时的回调地址
+     *
+     * 网页授权换取令牌时需与发起授权时一致；小程序等直接使用 code 的平台为空
+     */
+    private String redirectUri;
 
 }

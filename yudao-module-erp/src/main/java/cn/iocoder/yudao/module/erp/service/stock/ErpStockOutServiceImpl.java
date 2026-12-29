@@ -17,6 +17,7 @@ import cn.iocoder.yudao.module.erp.enums.stock.ErpStockRecordBizTypeEnum;
 import cn.iocoder.yudao.module.erp.service.product.ErpProductService;
 import cn.iocoder.yudao.module.erp.service.sale.ErpCustomerService;
 import cn.iocoder.yudao.module.erp.service.stock.bo.ErpStockRecordCreateReqBO;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -31,8 +32,6 @@ import java.util.Map;
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.*;
 import static cn.iocoder.yudao.module.erp.enums.ErrorCodeConstants.*;
-
-// TODO 芋艿：记录操作日志
 
 /**
  * ERP 其它出库单 Service 实现类
@@ -66,7 +65,9 @@ public class ErpStockOutServiceImpl implements ErpStockOutService {
         // 1.1 校验出库项的有效性
         List<ErpStockOutItemDO> stockOutItems = validateStockOutItems(createReqVO.getItems());
         // 1.2 校验客户
-        customerService.validateCustomer(createReqVO.getCustomerId());
+        if (createReqVO.getCustomerId() != null) {
+            customerService.validateCustomer(createReqVO.getCustomerId());
+        }
         // 1.3 生成出库单号，并校验唯一性
         String no = noRedisDAO.generate(ErpNoRedisDAO.STOCK_OUT_NO_PREFIX);
         if (stockOutMapper.selectByNo(no) != null) {
@@ -94,15 +95,17 @@ public class ErpStockOutServiceImpl implements ErpStockOutService {
             throw exception(STOCK_OUT_UPDATE_FAIL_APPROVE, stockOut.getNo());
         }
         // 1.2 校验客户
-        customerService.validateCustomer(updateReqVO.getCustomerId());
+        if (updateReqVO.getCustomerId() != null) {
+            customerService.validateCustomer(updateReqVO.getCustomerId());
+        }
         // 1.3 校验出库项的有效性
         List<ErpStockOutItemDO> stockOutItems = validateStockOutItems(updateReqVO.getItems());
 
         // 2.1 更新出库单
         ErpStockOutDO updateObj = BeanUtils.toBean(updateReqVO, ErpStockOutDO.class, in -> in
                 .setTotalCount(getSumValue(stockOutItems, ErpStockOutItemDO::getCount, BigDecimal::add))
-                .setTotalPrice(getSumValue(stockOutItems, ErpStockOutItemDO::getTotalPrice, BigDecimal::add)));
-        stockOutMapper.updateById(updateObj);
+                .setTotalPrice(getSumValue(stockOutItems, ErpStockOutItemDO::getTotalPrice, BigDecimal::add, BigDecimal.ZERO)));
+        stockOutMapper.updateForSave(updateObj);
         // 2.2 更新出库单项
         updateStockOutItemList(updateReqVO.getId(), stockOutItems);
     }
@@ -137,19 +140,28 @@ public class ErpStockOutServiceImpl implements ErpStockOutService {
         });
     }
 
-    private List<ErpStockOutItemDO> validateStockOutItems(List<ErpStockOutSaveReqVO.Item> list) {
+    /**
+     * 校验出库项的产品、仓库存在且已启用，并转换为出库项列表
+     *
+     * 产品单位取产品当前的单位，合计金额由后端按单价、数量计算
+     */
+    @VisibleForTesting
+    List<ErpStockOutItemDO> validateStockOutItems(List<ErpStockOutSaveReqVO.Item> list) {
         // 1.1 校验产品存在
-        List<ErpProductDO> productList = productService.validProductList(
+        List<ErpProductDO> productList = productService.validateProductList(
                 convertSet(list, ErpStockOutSaveReqVO.Item::getProductId));
         Map<Long, ErpProductDO> productMap = convertMap(productList, ErpProductDO::getId);
         // 1.2 校验仓库存在
-        warehouseService.validWarehouseList(convertSet(list, ErpStockOutSaveReqVO.Item::getWarehouseId));
+        warehouseService.validateWarehouseList(convertSet(list, ErpStockOutSaveReqVO.Item::getWarehouseId));
         // 2. 转化为 ErpStockOutItemDO 列表
         return convertList(list, o -> BeanUtils.toBean(o, ErpStockOutItemDO.class, item -> item
                 .setProductUnitId(productMap.get(item.getProductId()).getUnitId())
                 .setTotalPrice(MoneyUtils.priceMultiply(item.getProductPrice(), item.getCount()))));
     }
 
+    /**
+     * 按出库单编号整组更新出库项：对比新老数据后，批量新增、修改、删除
+     */
     private void updateStockOutItemList(Long id, List<ErpStockOutItemDO> newList) {
         // 第一步，对比新老数据，获得添加、修改、删除的列表
         List<ErpStockOutItemDO> oldList = stockOutItemMapper.selectListByOutId(id);
@@ -171,7 +183,7 @@ public class ErpStockOutServiceImpl implements ErpStockOutService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteStockOut(List<Long> ids) {
+    public void deleteStockOutList(List<Long> ids) {
         // 1. 校验不处于已审批
         List<ErpStockOutDO> stockOuts = stockOutMapper.selectByIds(ids);
         if (CollUtil.isEmpty(stockOuts)) {
@@ -183,16 +195,23 @@ public class ErpStockOutServiceImpl implements ErpStockOutService {
             }
         });
 
-        // 2. 遍历删除，并记录操作日志
+        // 2. 遍历删除
         stockOuts.forEach(stockOut -> {
             // 2.1 删除出库单
             stockOutMapper.deleteById(stockOut.getId());
             // 2.2 删除出库单项
-            stockOutItemMapper.deleteByOutId(stockOut.getId());
+            stockOutItemMapper.deleteListByOutId(stockOut.getId());
         });
     }
 
-    private ErpStockOutDO validateStockOutExists(Long id) {
+    /**
+     * 校验其它出库单存在
+     *
+     * @param id 编号
+     * @return 其它出库单
+     */
+    @VisibleForTesting
+    ErpStockOutDO validateStockOutExists(Long id) {
         ErpStockOutDO stockOut = stockOutMapper.selectById(id);
         if (stockOut == null) {
             throw exception(STOCK_OUT_NOT_EXISTS);
@@ -209,8 +228,6 @@ public class ErpStockOutServiceImpl implements ErpStockOutService {
     public PageResult<ErpStockOutDO> getStockOutPage(ErpStockOutPageReqVO pageReqVO) {
         return stockOutMapper.selectPage(pageReqVO);
     }
-
-    // ==================== 出库项 ====================
 
     @Override
     public List<ErpStockOutItemDO> getStockOutItemListByOutId(Long outId) {

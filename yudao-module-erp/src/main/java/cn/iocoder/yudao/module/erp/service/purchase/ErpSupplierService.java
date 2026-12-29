@@ -1,8 +1,10 @@
 package cn.iocoder.yudao.module.erp.service.purchase;
 
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.module.erp.controller.admin.purchase.vo.supplier.ErpSupplierImportExcelVO;
 import cn.iocoder.yudao.module.erp.controller.admin.purchase.vo.supplier.ErpSupplierPageReqVO;
 import cn.iocoder.yudao.module.erp.controller.admin.purchase.vo.supplier.ErpSupplierSaveReqVO;
+import cn.iocoder.yudao.module.erp.controller.admin.common.vo.ErpImportRespVO;
 import cn.iocoder.yudao.module.erp.dal.dataobject.purchase.ErpSupplierDO;
 
 import javax.validation.Valid;
@@ -20,7 +22,7 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
 public interface ErpSupplierService {
 
     /**
-     * 创建供应商
+     * 新增供应商
      *
      * @param createReqVO 创建信息
      * @return 编号
@@ -42,7 +44,7 @@ public interface ErpSupplierService {
     void deleteSupplier(Long id);
 
     /**
-     * 获得供应商
+     * 查询供应商
      *
      * @param id 编号
      * @return 供应商
@@ -58,7 +60,7 @@ public interface ErpSupplierService {
     ErpSupplierDO validateSupplier(Long id);
 
     /**
-     * 获得供应商列表
+     * 按编号查询供应商列表
      *
      * @param ids 编号列表
      * @return 供应商列表
@@ -66,7 +68,7 @@ public interface ErpSupplierService {
     List<ErpSupplierDO> getSupplierList(Collection<Long> ids);
 
     /**
-     * 获得供应商 Map
+     * 查询指定编号的供应商 Map
      *
      * @param ids 编号列表
      * @return 供应商 Map
@@ -76,7 +78,7 @@ public interface ErpSupplierService {
     }
 
     /**
-     * 获得供应商分页
+     * 查询供应商分页
      *
      * @param pageReqVO 分页查询
      * @return 供应商分页
@@ -84,11 +86,20 @@ public interface ErpSupplierService {
     PageResult<ErpSupplierDO> getSupplierPage(ErpSupplierPageReqVO pageReqVO);
 
     /**
-     * 获得指定状态的供应商列表
+     * 查询指定状态的供应商列表
      *
      * @param status 状态
      * @return 供应商列表
      */
     List<ErpSupplierDO> getSupplierListByStatus(Integer status);
+
+    /**
+     * 导入供应商
+     *
+     * @param importSuppliers Excel 数据
+     * @param updateSupport 是否支持更新已存在的供应商
+     * @return 导入结果
+     */
+    ErpImportRespVO importSupplierList(List<ErpSupplierImportExcelVO> importSuppliers, boolean updateSupport);
 
 }

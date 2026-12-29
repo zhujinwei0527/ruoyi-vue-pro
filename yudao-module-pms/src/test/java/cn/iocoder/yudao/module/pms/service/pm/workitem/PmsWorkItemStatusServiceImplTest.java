@@ -90,7 +90,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
-
         // 断言
         assertEquals(3, statuses.size());
         assertEquals(PmsWorkItemStatusTypeEnum.PENDING.getType(), CollUtil.getFirst(statuses).getStatusType());
@@ -107,14 +106,15 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectReadable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
 
         // 调用
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType(), userId);
-
         // 断言
         assertEquals(3, statuses.size());
         assertEquals(PmsWorkItemStatusTypeEnum.PENDING.getType(), CollUtil.getFirst(statuses).getStatusType());
@@ -128,7 +128,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // 调用
         List<PmsWorkItemBoardDO> boards = workItemStatusService.getWorkItemBoardList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
-
         // 断言：读取看板配置不会补建任何数据
         assertTrue(CollUtil.isEmpty(boards));
         assertTrue(CollUtil.isEmpty(workItemBoardMapper.selectListByProjectIdAndWorkItemType(projectId,
@@ -145,12 +144,12 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
                 .setStatusType(PmsWorkItemStatusTypeEnum.PROCESSING.getType())
                 .setBoardName("进行中").setDefaultStatus(false).setSort(2);
         workItemStatusMapper.insert(status);
+        // mock 方法
         when(projectMemberService.validateProjectReadable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
 
         // 调用
         PmsWorkItemStatusDO result = workItemStatusService.getWorkItemStatus(status.getId(), userId);
-
         // 断言
         assertEquals(status.getId(), result.getId());
     }
@@ -162,7 +161,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
-
         // 断言
         assertEquals(3, workItemStatusMapper.selectListByProjectIdAndWorkItemType(projectId,
                 PmsWorkItemTypeEnum.TASK.getType()).size());
@@ -181,7 +179,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.AGILE.getType());
-
         // 断言
         assertEquals(3, workItemStatusMapper.selectListByProjectIdAndWorkItemType(projectId,
                 PmsWorkItemTypeEnum.TASK.getType()).size());
@@ -205,7 +202,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // 调用
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.AGILE.getType());
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.AGILE.getType());
-
         // 断言
         assertEquals(3, workItemStatusMapper.selectListByProjectIdAndWorkItemType(projectId,
                 PmsWorkItemTypeEnum.REQUIREMENT.getType()).size());
@@ -216,8 +212,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据（经 initProjectWorkItemStatuses 写入系统状态）
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
@@ -228,7 +226,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
                 .setId(processingStatus.getId()), userId);
         List<PmsWorkItemStatusDO> recreatedStatuses = workItemStatusService
                 .getWorkItemStatusList(projectId, PmsWorkItemTypeEnum.TASK.getType());
-
         // 断言：读取接口只查询已保存数据，不会重新创建被删除的系统状态
         assertEquals(2, recreatedStatuses.size());
         assertFalse(recreatedStatuses.stream().anyMatch(status ->
@@ -253,8 +250,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.AGILE.getType());
         // 准备参数并创建
         Long statusId = workItemStatusService.createWorkItemStatus(new PmsWorkItemStatusCreateReqVO()
@@ -267,11 +266,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
                 .setStatus(PmsWorkItemStatusTypeEnum.PROCESSING.getType()).setProgress(0).setSort(1);
         workItemMapper.insert(workItem);
 
-        // 调用更新
+        // 调用：调用更新
         workItemStatusService.updateWorkItemStatusConfig(new PmsWorkItemStatusConfigUpdateReqVO().setId(statusId)
                 .setName("已验收").setStatusType(PmsWorkItemStatusTypeEnum.COMPLETED.getType())
                 .setDescription("产品验收完成"), userId);
-
         // 断言
         assertEquals("已验收", workItemStatusMapper.selectById(statusId).getName());
         assertEquals("产品验收完成", workItemStatusMapper.selectById(statusId).getDescription());
@@ -285,8 +283,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
@@ -303,7 +303,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         workItemStatusService.updateWorkItemBoardConfig(reqVO, userId);
-
         // 断言
         List<PmsWorkItemBoardDO> boards = workItemBoardMapper
                 .selectListByProjectIdAndWorkItemType(projectId, PmsWorkItemTypeEnum.TASK.getType());
@@ -318,10 +317,12 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
-
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
+
         // 调用，并断言异常：已初始化的系统状态不能重复创建
         assertServiceException(() -> workItemStatusService.createWorkItemStatus(new PmsWorkItemStatusCreateReqVO()
                 .setProjectId(projectId).setWorkItemType(PmsWorkItemTypeEnum.TASK.getType())
@@ -334,17 +335,18 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
 
         // 调用
         workItemStatusService.updateDefaultWorkItemStatus(statuses.get(1).getId(), userId);
-        workItemStatusService.updateWorkItemStatusSort(new PmsWorkItemStatusSortReqVO().setStatusIds(Arrays.asList(
+        workItemStatusService.updateWorkItemStatusListSort(new PmsWorkItemStatusSortReqVO().setStatusIds(Arrays.asList(
                 statuses.get(2).getId(), statuses.get(1).getId(), CollUtil.getFirst(statuses).getId())), userId);
-
         // 断言
         List<PmsWorkItemStatusDO> results = workItemStatusMapper
                 .selectListByProjectIdAndWorkItemType(projectId, PmsWorkItemTypeEnum.TASK.getType());
@@ -357,8 +359,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
@@ -371,7 +375,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // 调用
         workItemStatusService.deleteWorkItemStatus(new PmsWorkItemStatusDeleteReqVO().setId(statuses.get(1).getId())
                 .setTransferStatusId(statuses.get(2).getId()), userId);
-
         // 断言
         assertNull(workItemStatusMapper.selectById(statuses.get(1).getId()));
         assertEquals(statuses.get(2).getId(), workItemMapper.selectById(workItem.getId()).getStatusId());
@@ -383,8 +386,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         PmsWorkItemStatusDO defaultStatus = CollUtil.getFirst(workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType()));
@@ -399,8 +404,10 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         Long userId = randomLongId();
         Long projectId = randomLongId();
+        // mock 方法
         when(projectMemberService.validateProjectWritable(projectId, userId))
                 .thenReturn(randomProjectDO(projectId));
+        // mock 数据
         workItemStatusService.initProjectWorkItemStatuses(projectId, PmsProjectTypeEnum.GENERAL.getType());
         List<PmsWorkItemStatusDO> statuses = workItemStatusService.getWorkItemStatusList(projectId,
                 PmsWorkItemTypeEnum.TASK.getType());
@@ -414,8 +421,6 @@ public class PmsWorkItemStatusServiceImplTest extends BaseDbUnitTest {
         assertServiceException(() -> workItemStatusService.deleteWorkItemStatus(new PmsWorkItemStatusDeleteReqVO()
                 .setId(statuses.get(1).getId()), userId), WORK_ITEM_STATUS_TRANSFER_INVALID);
     }
-
-    // ========== 随机对象 ==========
 
     private static PmsProjectDO randomProjectDO(Long id) {
         return new PmsProjectDO().setId(id).setName("测试项目")

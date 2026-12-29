@@ -1,11 +1,22 @@
 package cn.iocoder.yudao.module.iot.core.util;
 
+import cn.hutool.core.util.StrUtil;
+import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
 import cn.iocoder.yudao.module.iot.core.enums.IotDeviceMessageMethodEnum;
+import cn.iocoder.yudao.module.iot.core.enums.IotProtocolTypeEnum;
+import cn.iocoder.yudao.module.iot.core.enums.device.IotDeviceStateEnum;
 import cn.iocoder.yudao.module.iot.core.mq.message.IotDeviceMessage;
 import cn.iocoder.yudao.module.iot.core.topic.event.IotDeviceEventPostReqDTO;
+import cn.iocoder.yudao.module.iot.core.topic.forward.IotDeviceMessageForwardReqDTO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -141,8 +152,6 @@ public class IotDeviceMessageUtilsTest {
         assertEquals(25.5, result); // 应该返回直接标识符的值
     }
 
-    // ========== extractEventValue 测试 ==========
-
     @Test
     public void testExtractEventValue_scalar() {
         // 标量事件值：{identifier: "gzzt", value: "normal"}
@@ -223,8 +232,6 @@ public class IotDeviceMessageUtilsTest {
         assertEquals("gzzt", IotDeviceMessageUtils.getIdentifier(message));
     }
 
-    // ========== notContainsIdentifier 测试 ==========
-
     /**
      * 测试 notContainsIdentifier 与 containsIdentifier 的互补性
      * **Property 2: notContainsIdentifier 与 containsIdentifier 互补性**
@@ -240,9 +247,10 @@ public class IotDeviceMessageUtilsTest {
         message.setParams(params);
         String identifier = "temperature";
 
-        // 调用 & 断言：验证互补性
+        // 调用：& 断言：验证互补性
         boolean containsResult = IotDeviceMessageUtils.containsIdentifier(message, identifier);
         boolean notContainsResult = IotDeviceMessageUtils.notContainsIdentifier(message, identifier);
+        // 断言
         assertTrue(containsResult);
         assertFalse(notContainsResult);
         assertEquals(!containsResult, notContainsResult);
@@ -263,9 +271,10 @@ public class IotDeviceMessageUtilsTest {
         message.setParams(params);
         String identifier = "humidity";
 
-        // 调用 & 断言：验证互补性
+        // 调用：& 断言：验证互补性
         boolean containsResult = IotDeviceMessageUtils.containsIdentifier(message, identifier);
         boolean notContainsResult = IotDeviceMessageUtils.notContainsIdentifier(message, identifier);
+        // 断言
         assertFalse(containsResult);
         assertTrue(notContainsResult);
         assertEquals(!containsResult, notContainsResult);
@@ -283,15 +292,14 @@ public class IotDeviceMessageUtilsTest {
         message.setParams(null);
         String identifier = "temperature";
 
-        // 调用 & 断言：验证互补性
+        // 调用：& 断言：验证互补性
         boolean containsResult = IotDeviceMessageUtils.containsIdentifier(message, identifier);
         boolean notContainsResult = IotDeviceMessageUtils.notContainsIdentifier(message, identifier);
+        // 断言
         assertFalse(containsResult);
         assertTrue(notContainsResult);
         assertEquals(!containsResult, notContainsResult);
     }
-
-    // ========== getPropertyIdentifiers 测试 ==========
 
     @Test
     public void testGetPropertyIdentifiers_flatStructure() {
@@ -346,6 +354,249 @@ public class IotDeviceMessageUtilsTest {
         assertEquals(2, identifiers.size());
         assertTrue(identifiers.contains("temperature"));
         assertTrue(identifiers.contains("humidity"));
+    }
+
+    @Test
+    public void testCopyWithProperties_filtered() {
+        // 准备参数
+        Map<String, Object> params = new HashMap<>();
+        params.put("temperature", 25.5);
+        params.put("humidity", null);
+        params.put("pressure", 101);
+        IotDeviceMessage message = IotDeviceMessage.requestOf("req-1",
+                IotDeviceMessageMethodEnum.PROPERTY_POST.getMethod(), params);
+        message.setDeviceId(1L).setTenantId(2L).setServerId("server").setRaw("AQI=")
+                .setData(Collections.singletonMap("pressure", 101)).setMsg("pressure=101");
+
+        // 调用
+        IotDeviceMessage result = IotDeviceMessageUtils.copyWithProperties(message,
+                new HashSet<>(Arrays.asList("temperature", "humidity")));
+        // 断言：只保留指定的属性（值为空也保留），并清空 raw、data、msg
+        Map<String, Object> expectedParams = new HashMap<>();
+        expectedParams.put("temperature", 25.5);
+        expectedParams.put("humidity", null);
+        assertEquals(expectedParams, result.getParams());
+        assertNull(result.getRaw());
+        assertNull(result.getData());
+        assertNull(result.getMsg());
+        // 断言：其它字段与原消息一致
+        assertEquals(message.getId(), result.getId());
+        assertEquals(message.getReportTime(), result.getReportTime());
+        assertEquals(message.getDeviceId(), result.getDeviceId());
+        assertEquals(message.getTenantId(), result.getTenantId());
+        assertEquals(message.getServerId(), result.getServerId());
+        assertEquals(message.getRequestId(), result.getRequestId());
+        assertEquals(message.getMethod(), result.getMethod());
+        // 断言：不修改原消息
+        assertEquals(3, params.size());
+        assertEquals("AQI=", message.getRaw());
+        assertEquals("pressure=101", message.getMsg());
+        assertNotNull(message.getData());
+    }
+
+    @Test
+    public void testCopyWithProperties_jsonStringParams() {
+        // 准备参数：params 为 JSON 字符串
+        IotDeviceMessage message = IotDeviceMessage.requestOf(IotDeviceMessageMethodEnum.PROPERTY_POST.getMethod(),
+                "{\"temperature\":25.5,\"humidity\":60}");
+
+        // 调用
+        IotDeviceMessage result = IotDeviceMessageUtils.copyWithProperties(message, Collections.singleton("humidity"));
+        // 断言
+        assertEquals(Collections.singletonMap("humidity", 60), result.getParams());
+    }
+
+    @Test
+    public void testEncodeRaw_decodeRaw() {
+        // 标准 Base64（带 padding）往返
+        byte[] bytes = new byte[]{0x01, 0x02, (byte) 0xFF, 0x00};
+        String raw = IotDeviceMessageUtils.encodeRaw(bytes);
+        assertEquals("AQL/AA==", raw);
+        assertArrayEquals(bytes, IotDeviceMessageUtils.decodeRaw(raw, 4));
+        // 上限边界：4096 字节
+        byte[] max = new byte[IotDeviceMessageUtils.RAW_PAYLOAD_MAX_BYTES];
+        assertArrayEquals(max, IotDeviceMessageUtils.decodeRaw(IotDeviceMessageUtils.encodeRaw(max),
+                IotDeviceMessageUtils.RAW_PAYLOAD_MAX_BYTES));
+    }
+
+    @Test
+    public void testDecodeRaw_invalid() {
+        // 为空、不是 Base64
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.decodeRaw(null, 10));
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.decodeRaw("", 10));
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.decodeRaw("!!not-base64!!", 10));
+        // 不规范：省略 padding、末尾多余的位不为 0（与 AQI= 解出相同字节）
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.decodeRaw("AQI", 10));
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.decodeRaw("AQJ=", 10));
+        // 超过上限：Modbus PDU 253 字节
+        String tooLong = IotDeviceMessageUtils.encodeRaw(new byte[IotDeviceMessageUtils.MODBUS_PDU_MAX_BYTES + 1]);
+        assertThrows(IllegalArgumentException.class,
+                () -> IotDeviceMessageUtils.decodeRaw(tooLong, IotDeviceMessageUtils.MODBUS_PDU_MAX_BYTES));
+    }
+
+    @Test
+    public void testDecodeRawPayload_withoutPadding() {
+        // 管理后台的 payload 允许省略 padding，由调用方规范化
+        Map<String, Object> params = new HashMap<>();
+        params.put("payload", "AQI");
+        assertArrayEquals(new byte[]{0x01, 0x02}, IotDeviceMessageUtils.decodeRawPayload(params, 10));
+    }
+
+    @Test
+    public void testIsCommandRequest() {
+        // 下行指令的请求：property.set / service.invoke
+        assertTrue(IotDeviceMessageUtils.isCommandRequest(IotDeviceMessage.requestOf("thing.property.set")));
+        assertTrue(IotDeviceMessageUtils.isCommandRequest(IotDeviceMessage.requestOf("thing.service.invoke")));
+        // 其它方法、回执不是
+        assertFalse(IotDeviceMessageUtils.isCommandRequest(IotDeviceMessage.requestOf("thing.ota.upgrade")));
+        assertFalse(IotDeviceMessageUtils.isCommandRequest(
+                IotDeviceMessage.replyOf("1", "thing.property.set", null, 0, null)));
+    }
+
+    @Test
+    public void testIsStateOffline() {
+        // 离线的状态消息
+        assertTrue(IotDeviceMessageUtils.isStateOffline(IotDeviceMessage.buildStateOffline()));
+        // 在线的状态消息、没有状态值的状态消息，不是
+        assertFalse(IotDeviceMessageUtils.isStateOffline(IotDeviceMessage.buildStateUpdateOnline()));
+        assertFalse(IotDeviceMessageUtils.isStateOffline(
+                IotDeviceMessage.requestOf(IotDeviceMessageMethodEnum.STATE_UPDATE.getMethod())));
+        // 其它方法的消息，即使带有离线的 state 参数，也不是
+        assertFalse(IotDeviceMessageUtils.isStateOffline(IotDeviceMessage.requestOf(
+                IotDeviceMessageMethodEnum.PROPERTY_POST.getMethod(),
+                Collections.singletonMap("state", IotDeviceStateEnum.OFFLINE.getState()))));
+    }
+
+    @Test
+    public void testValidateRawPayload() {
+        // 通用协议：1~4096 字节
+        IotDeviceMessageUtils.validateRawPayload(IotProtocolTypeEnum.TCP, new byte[]{0x01});
+        IotDeviceMessageUtils.validateRawPayload(IotProtocolTypeEnum.MQTT,
+                new byte[IotDeviceMessageUtils.RAW_PAYLOAD_MAX_BYTES]);
+        assertThrows(IllegalArgumentException.class,
+                () -> IotDeviceMessageUtils.validateRawPayload(IotProtocolTypeEnum.TCP, new byte[0]));
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.validateRawPayload(
+                IotProtocolTypeEnum.TCP, new byte[IotDeviceMessageUtils.RAW_PAYLOAD_MAX_BYTES + 1]));
+    }
+
+    @Test
+    public void testValidateRawPayload_modbus() {
+        // 合法的 03 读保持寄存器：地址 0、数量 10
+        IotDeviceMessageUtils.validateRawPayload(IotProtocolTypeEnum.MODBUS_TCP_CLIENT, new byte[]{3, 0, 0, 0, 10});
+        // 不合法：不支持的功能码、数量超限、超过 253 字节（通用协议允许的长度，Modbus 也拒绝）
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.validateRawPayload(
+                IotProtocolTypeEnum.MODBUS_TCP_CLIENT, new byte[]{8, 0, 0, 0, 1}));
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.validateRawPayload(
+                IotProtocolTypeEnum.MODBUS_TCP_SERVER, new byte[]{3, 0, 0, 0, 126}));
+        byte[] tooLong = new byte[IotDeviceMessageUtils.MODBUS_PDU_MAX_BYTES + 1];
+        tooLong[0] = 0x10;
+        assertThrows(IllegalArgumentException.class, () -> IotDeviceMessageUtils.validateRawPayload(
+                IotProtocolTypeEnum.MODBUS_TCP_CLIENT, tooLong));
+    }
+
+    @Test
+    public void testBuildBroadcastTopic() {
+        // 调用，并断言
+        assertEquals("/broadcast/1024/alarm/high", IotDeviceMessageUtils.buildBroadcastTopic(1024L, "alarm/high"));
+    }
+
+    @Test
+    public void testIsBroadcastTopic() {
+        // 调用，并断言
+        assertTrue(IotDeviceMessageUtils.isBroadcastTopic("/broadcast/1024/alarm"));
+        assertTrue(IotDeviceMessageUtils.isBroadcastTopic("/broadcast/#"));
+        assertFalse(IotDeviceMessageUtils.isBroadcastTopic("/sys/pk/dn/thing/property/post"));
+        assertFalse(IotDeviceMessageUtils.isBroadcastTopic(null));
+    }
+
+    @Test
+    public void testParseBroadcastTopicProductId_valid() {
+        // 调用，并断言
+        assertEquals(1024L, IotDeviceMessageUtils.parseBroadcastTopicProductId("/broadcast/1024/alarm"));
+        assertEquals(1024L, IotDeviceMessageUtils.parseBroadcastTopicProductId("/broadcast/1024/alarm/high_1.v2-a"));
+        assertEquals(Long.MAX_VALUE, IotDeviceMessageUtils.parseBroadcastTopicProductId(
+                IotDeviceMessageUtils.buildBroadcastTopic(Long.MAX_VALUE, "alarm")));
+    }
+
+    @Test
+    public void testParseBroadcastTopicProductId_topicInvalid() {
+        // 准备参数：非公共 Topic、缺少产品编号或后缀、包含通配符、包含空的层级、包含特殊字符、后缀过长
+        for (String topic : Arrays.asList(null, "", "/sys/pk/dn/thing/property/post", "broadcast/1024/alarm",
+                "/broadcast/", "/broadcast/1024", "/broadcast/1024/", "/broadcast//alarm", "/broadcast/ /alarm",
+                "/broadcast/+/alarm", "/broadcast/1024/+", "/broadcast/1024/#", "/broadcast/1024/a+", "/broadcast/#",
+                "/broadcast/1024//alarm", "/broadcast/1024/alarm/", "/broadcast/1024/告警", "/broadcast/1024/a b",
+                "/broadcast/1024/" + StrUtil.repeat('a', IotDeviceMessageUtils.BROADCAST_TOPIC_SUFFIX_MAX_LENGTH + 1))) {
+            // 调用，并断言
+            assertNull(IotDeviceMessageUtils.parseBroadcastTopicProductId(topic), topic);
+        }
+    }
+
+    @Test
+    public void testParseBroadcastTopicProductId_productIdInvalid() {
+        // 准备参数：产品标识、非正数、前导零、正号、空格、小数、十六进制、超过 Long 的范围
+        for (String productId : Arrays.asList("pk", "0", "-1", "01024", "+1024", " 1024", "1024.0", "0x400",
+                "9223372036854775808", "18446744073709552640")) {
+            // 调用，并断言
+            assertNull(IotDeviceMessageUtils.parseBroadcastTopicProductId("/broadcast/" + productId + "/alarm"), productId);
+        }
+    }
+
+    @Test
+    public void testIsBroadcastMessageExpired() {
+        // 准备参数
+        IotDeviceMessage message = new IotDeviceMessage();
+
+        // 调用，并断言：超过 1 分钟为过期
+        assertFalse(IotDeviceMessageUtils.isBroadcastMessageExpired(message.setReportTime(LocalDateTime.now())));
+        assertFalse(IotDeviceMessageUtils.isBroadcastMessageExpired(
+                message.setReportTime(LocalDateTime.now().minusSeconds(50))));
+        assertTrue(IotDeviceMessageUtils.isBroadcastMessageExpired(
+                message.setReportTime(LocalDateTime.now().minusSeconds(61))));
+    }
+
+    @Test
+    public void testBuildBroadcastPayload() {
+        // 准备参数：params 使用 DTO，和本地消息总线一致
+        IotDeviceMessage sourceMessage = IotDeviceMessage.requestOf(
+                IotDeviceMessageMethodEnum.PROPERTY_POST.getMethod(), Collections.singletonMap("temperature", 25));
+        IotDeviceMessageForwardReqDTO params = IotDeviceMessageForwardReqDTO.of(sourceMessage, "sourcePk", "source");
+        IotDeviceMessage message = IotDeviceMessage.requestOf(
+                IotDeviceMessageMethodEnum.MESSAGE_FORWARD.getMethod(), params)
+                .setTenantId(1L).setTopic("/broadcast/1024/alarm");
+
+        // 调用
+        Map<?, ?> payload = JsonUtils.parseObject(IotDeviceMessageUtils.buildBroadcastPayload(message), Map.class);
+        // 断言：只有消息编号、上报时间、方法、参数，不带租户编号、Topic
+        assertEquals(new HashSet<>(Arrays.asList("id", "reportTime", "method", "params")), payload.keySet());
+        assertEquals(message.getId(), payload.get("id"));
+        assertEquals(message.getMethod(), payload.get("method"));
+        Map<?, ?> payloadParams = (Map<?, ?>) payload.get("params");
+        assertEquals(sourceMessage.getId(), payloadParams.get("id"));
+        assertEquals("sourcePk", payloadParams.get("productKey"));
+        assertEquals("source", payloadParams.get("deviceName"));
+        assertEquals(sourceMessage.getParams(), payloadParams.get("params"));
+        // 断言：不修改原消息
+        assertEquals(1L, message.getTenantId());
+        assertEquals("/broadcast/1024/alarm", message.getTopic());
+        assertSame(params, message.getParams());
+    }
+
+    @Test
+    public void testSerializeMessage_topic() {
+        // 准备参数：和 yudao-server 一致，会输出值为 null 的字段
+        ObjectMapper objectMapper = new ObjectMapper();
+        IotDeviceMessage message = new IotDeviceMessage().setId("m1");
+
+        // 调用：topic 为空
+        JsonNode json = objectMapper.valueToTree(message);
+        // 断言：topic 不输出，其它为空的字段照常输出
+        assertFalse(json.has("topic"));
+        assertTrue(json.has("raw"));
+
+        // 调用：topic 不为空
+        json = objectMapper.valueToTree(message.setTopic("/broadcast/1024/alarm"));
+        // 断言：topic 正常输出
+        assertEquals("/broadcast/1024/alarm", json.get("topic").asText());
     }
 
 }

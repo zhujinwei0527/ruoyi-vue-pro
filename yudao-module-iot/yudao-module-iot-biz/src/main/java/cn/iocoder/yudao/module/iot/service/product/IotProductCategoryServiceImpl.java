@@ -9,12 +9,17 @@ import cn.iocoder.yudao.module.iot.dal.dataobject.product.IotProductCategoryDO;
 import cn.iocoder.yudao.module.iot.dal.dataobject.product.IotProductDO;
 import cn.iocoder.yudao.module.iot.dal.mysql.product.IotProductCategoryMapper;
 import cn.iocoder.yudao.module.iot.service.device.IotDeviceService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.filterList;
@@ -35,10 +40,10 @@ public class IotProductCategoryServiceImpl implements IotProductCategoryService 
 
     @Resource
     private IotProductService productService;
-
     @Resource
     private IotDeviceService deviceService;
 
+    @Override
     public Long createProductCategory(IotProductCategorySaveReqVO createReqVO) {
         // 插入
         IotProductCategoryDO productCategory = BeanUtils.toBean(createReqVO, IotProductCategoryDO.class);
@@ -64,7 +69,13 @@ public class IotProductCategoryServiceImpl implements IotProductCategoryService 
         iotProductCategoryMapper.deleteById(id);
     }
 
-    private void validateProductCategoryExists(Long id) {
+    /**
+     * 校验产品分类存在
+     *
+     * @param id 产品分类编号
+     */
+    @VisibleForTesting
+    void validateProductCategoryExists(Long id) {
         if (iotProductCategoryMapper.selectById(id) == null) {
             throw exception(PRODUCT_CATEGORY_NOT_EXISTS);
         }
@@ -90,7 +101,7 @@ public class IotProductCategoryServiceImpl implements IotProductCategoryService 
 
     @Override
     public List<IotProductCategoryDO> getProductCategoryListByStatus(Integer status) {
-        return iotProductCategoryMapper.selectListByStatus(status);
+        return status == null ? iotProductCategoryMapper.selectList() : iotProductCategoryMapper.selectListByStatus(status);
     }
 
     @Override

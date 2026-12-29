@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.iot.gateway.protocol.udp.manager;
 import cn.hutool.core.util.ObjUtil;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import io.vertx.core.Future;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.datagram.DatagramSocket;
 import lombok.Data;
@@ -12,12 +13,15 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.module.iot.gateway.enums.ErrorCodeConstants.DEVICE_OFFLINE_OR_WRITE_FAILED;
+
 /**
  * IoT 网关 UDP 会话管理器
  * <p>
  * 基于 Guava Cache 实现会话的自动过期清理：
  * 1. 管理设备会话信息（设备 ID -> 地址映射）
- * 2. 自动清理超时会话（expireAfterAccess）
+ * 2. 自动清理超时会话（expireAfterWrite）
  * 3. 限制最大会话数（maximumSize）
  *
  * @author 芋道源码
@@ -28,7 +32,8 @@ public class IotUdpSessionManager {
     /**
      * 设备会话缓存：设备 ID -> 会话信息
      * <p>
-     * 使用 Guava Cache 自动管理过期：expireAfterAccess：每次访问（get/put）自动刷新过期时间
+     * 使用 Guava Cache 自动管理过期：expireAfterWrite：只有设备认证、上报时，才刷新过期时间。
+     * 下发消息不刷新，避免设备已经离线、地址已经失效时，会话因为一直有下发而不过期
      */
     private final Cache<Long, SessionInfo> deviceSessionCache;
 
@@ -38,7 +43,7 @@ public class IotUdpSessionManager {
         this.maxSessions = maxSessions;
         this.deviceSessionCache = CacheBuilder.newBuilder()
                 .maximumSize(maxSessions)
-                .expireAfterAccess(sessionTimeoutMs, TimeUnit.MILLISECONDS)
+                .expireAfterWrite(sessionTimeoutMs, TimeUnit.MILLISECONDS)
                 .build();
     }
 
@@ -49,22 +54,23 @@ public class IotUdpSessionManager {
      * @param sessionInfo 会话信息
      */
     public synchronized void registerSession(Long deviceId, SessionInfo sessionInfo) {
-        // 检查是否为新设备，且会话数已达上限（同步方法确保检查和注册的原子性）
+        // 检查是否为新设备，且会话数已达上限（同步方法确保检查和注册的原子性）；size 会包含已过期的会话，所以先清理
+        if (deviceSessionCache.size() >= maxSessions) {
+            deviceSessionCache.cleanUp();
+        }
         if (deviceSessionCache.getIfPresent(deviceId) == null
                 && deviceSessionCache.size() >= maxSessions) {
             throw new IllegalStateException("会话数已达上限: " + maxSessions);
         }
         // 注册会话
         deviceSessionCache.put(deviceId, sessionInfo);
-        log.info("[registerSession][注册设备会话，设备 ID: {}，地址: {}，productKey: {}，deviceName: {}]",
+        log.info("[registerSession][注册设备会话，设备 ID({})，地址({})，productKey({})，deviceName({})]",
                 deviceId, buildAddressKey(sessionInfo.getAddress()),
                 sessionInfo.getProductKey(), sessionInfo.getDeviceName());
     }
 
     /**
      * 获取会话信息
-     * <p>
-     * 注意：调用此方法会自动刷新会话的过期时间
      *
      * @param deviceId 设备 ID
      * @return 会话信息，不存在则返回 null
@@ -74,28 +80,31 @@ public class IotUdpSessionManager {
     }
 
     /**
-     * 更新设备会话地址（设备地址变更时调用）
+     * 刷新设备会话（设备每次上报时调用）：更新设备地址，刷新过期时间
      * <p>
-     * 注意：getIfPresent 已自动刷新过期时间，无需重新 put
+     * 会话不存在（或已过期）时重新注册：token 的有效期比会话长，设备不会因为会话过期而重新认证。
+     * 会话数已达上限时只记录日志，此时设备不能接收下行消息，但不影响上报
      *
-     * @param deviceId   设备 ID
-     * @param newAddress 新地址
+     * @param deviceId    设备 ID
+     * @param sessionInfo 会话信息
      */
-    public void updateSessionAddress(Long deviceId, InetSocketAddress newAddress) {
-        // 地址未变化，无需更新
-        SessionInfo sessionInfo = deviceSessionCache.getIfPresent(deviceId);
-        if (sessionInfo == null) {
+    public void refreshSession(Long deviceId, SessionInfo sessionInfo) {
+        // 情况一：会话存在，直接覆盖
+        SessionInfo oldSessionInfo = deviceSessionCache.getIfPresent(deviceId);
+        if (oldSessionInfo != null) {
+            deviceSessionCache.put(deviceId, sessionInfo);
+            if (ObjUtil.notEqual(oldSessionInfo.getAddress(), sessionInfo.getAddress())) {
+                log.debug("[refreshSession][更新设备地址，设备 ID({})，旧地址({})，新地址({})]", deviceId,
+                        buildAddressKey(oldSessionInfo.getAddress()), buildAddressKey(sessionInfo.getAddress()));
+            }
             return;
         }
-        if (ObjUtil.equals(newAddress, sessionInfo.getAddress())) {
-            return;
+        // 情况二：会话不存在，重新注册
+        try {
+            registerSession(deviceId, sessionInfo);
+        } catch (IllegalStateException e) {
+            log.warn("[refreshSession][重新注册会话失败，设备 ID({})，错误({})]", deviceId, e.getMessage());
         }
-
-        // 更新地址
-        String oldAddressKey = buildAddressKey(sessionInfo.getAddress());
-        sessionInfo.setAddress(newAddress);
-        log.debug("[updateSessionAddress][更新设备地址，设备 ID: {}，旧地址: {}，新地址: {}]",
-                deviceId, oldAddressKey, buildAddressKey(newAddress));
     }
 
     /**
@@ -109,7 +118,7 @@ public class IotUdpSessionManager {
     public boolean sendToDevice(Long deviceId, byte[] data, DatagramSocket socket) {
         SessionInfo sessionInfo = deviceSessionCache.getIfPresent(deviceId);
         if (sessionInfo == null || sessionInfo.getAddress() == null) {
-            log.warn("[sendToDevice][设备会话不存在，设备 ID: {}]", deviceId);
+            log.warn("[sendToDevice][设备会话不存在，设备 ID({})]", deviceId);
             return false;
         }
         InetSocketAddress address = sessionInfo.getAddress();
@@ -118,20 +127,59 @@ public class IotUdpSessionManager {
             CompletableFuture<Boolean> future = new CompletableFuture<>();
             socket.send(Buffer.buffer(data), address.getPort(), address.getHostString(), result -> {
                 if (result.succeeded()) {
-                    log.debug("[sendToDevice][发送消息成功，设备 ID: {}，地址: {}，数据长度: {} 字节]",
+                    log.debug("[sendToDevice][发送消息成功，设备编号({}) 地址({}) 数据长度({}) 字节]",
                             deviceId, buildAddressKey(address), data.length);
                     future.complete(true);
                 } else {
-                    log.error("[sendToDevice][发送消息失败，设备 ID: {}，地址: {}]",
+                    log.error("[sendToDevice][发送消息失败，设备 ID({})，地址({})]",
                             deviceId, buildAddressKey(address), result.cause());
                     future.complete(false);
                 }
             });
             // 同步等待结果，超时 5 秒
             return future.get(5, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            log.error("[sendToDevice][发送消息异常，设备 ID: {}]", deviceId, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("[sendToDevice][等待发送结果被中断，设备 ID({})]", deviceId);
             return false;
+        } catch (Exception e) {
+            log.error("[sendToDevice][发送消息异常，设备 ID({})]", deviceId, e);
+            return false;
+        }
+    }
+
+    /**
+     * 异步发送消息到设备：直接返回 socket.send 的结果，不等待（透传下发使用）
+     * <p>
+     * 与 {@link #sendToDevice} 不同，不会同步等待发送结果，可以在 event loop 上调用。
+     * 成功只表示数据报已交给本机发送，UDP 不保证送达；会话不存在（或已过期）、发送失败时，返回 ServiceException(DEVICE_OFFLINE_OR_WRITE_FAILED)
+     *
+     * @param deviceId 设备 ID
+     * @param data     数据
+     * @param socket   UDP Socket
+     * @return 发送结果
+     */
+    public Future<Void> sendToDeviceAsync(Long deviceId, byte[] data, DatagramSocket socket) {
+        SessionInfo sessionInfo = deviceSessionCache.getIfPresent(deviceId);
+        if (sessionInfo == null || sessionInfo.getAddress() == null) {
+            log.warn("[sendToDeviceAsync][设备会话不存在，设备 ID({})]", deviceId);
+            return Future.failedFuture(exception(DEVICE_OFFLINE_OR_WRITE_FAILED));
+        }
+        if (socket == null) {
+            log.warn("[sendToDeviceAsync][UDP Socket 不可用，设备 ID({})]", deviceId);
+            return Future.failedFuture(exception(DEVICE_OFFLINE_OR_WRITE_FAILED));
+        }
+        InetSocketAddress address = sessionInfo.getAddress();
+        try {
+            return socket.send(Buffer.buffer(data), address.getPort(), address.getHostString())
+                    .recover(e -> {
+                        log.warn("[sendToDeviceAsync][发送消息失败，设备 ID({})，地址({})，错误({})]",
+                                deviceId, buildAddressKey(address), e.getMessage());
+                        return Future.failedFuture(exception(DEVICE_OFFLINE_OR_WRITE_FAILED));
+                    });
+        } catch (Exception e) {
+            log.error("[sendToDeviceAsync][发送消息异常，设备 ID({})]", deviceId, e);
+            return Future.failedFuture(exception(DEVICE_OFFLINE_OR_WRITE_FAILED));
         }
     }
 

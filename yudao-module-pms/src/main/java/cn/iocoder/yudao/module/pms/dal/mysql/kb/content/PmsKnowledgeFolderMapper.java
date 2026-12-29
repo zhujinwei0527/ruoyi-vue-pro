@@ -12,9 +12,20 @@ import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertSet;
 
+/**
+ * PMS 知识库文件夹 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface PmsKnowledgeFolderMapper extends BaseMapperX<PmsKnowledgeFolderDO> {
 
+    /**
+     * 在指定的内容权限编号中，查询仍被未删除的文件夹引用的编号；只查 permissionId 列
+     *
+     * @param permissionIds 内容权限编号集合
+     * @return 仍被文件夹引用的内容权限编号集合
+     */
     default Set<Long> selectExistingPermissionIdSet(Collection<Long> permissionIds) {
         return convertSet(selectList(new LambdaQueryWrapperX<PmsKnowledgeFolderDO>()
                 .in(PmsKnowledgeFolderDO::getPermissionId, permissionIds)
@@ -40,7 +51,14 @@ public interface PmsKnowledgeFolderMapper extends BaseMapperX<PmsKnowledgeFolder
                 .in(PmsKnowledgeFolderDO::getParentId, parentIds));
     }
 
-    default int updateToRestoreByIds(Collection<Long> ids, Integer status) {
+    /**
+     * 把一批文件夹从回收站恢复：写入指定状态，并清空删除人和删除时间
+     *
+     * @param ids 文件夹编号集合
+     * @param status 恢复后的状态
+     * @return 影响行数
+     */
+    default int updateRestoredByIds(Collection<Long> ids, Integer status) {
         return update(new LambdaUpdateWrapper<PmsKnowledgeFolderDO>()
                 .set(PmsKnowledgeFolderDO::getStatus, status)
                 .set(PmsKnowledgeFolderDO::getDeleteUserId, null)

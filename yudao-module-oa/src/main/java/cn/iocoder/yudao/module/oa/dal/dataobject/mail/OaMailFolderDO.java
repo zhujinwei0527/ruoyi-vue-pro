@@ -2,8 +2,10 @@ package cn.iocoder.yudao.module.oa.dal.dataobject.mail;
 
 import cn.iocoder.yudao.framework.mybatis.core.dataobject.BaseDO;
 import cn.iocoder.yudao.module.oa.enums.mail.OaMailFolderTypeEnum;
-import com.baomidou.mybatisplus.annotation.*;
-import lombok.*;
+import com.baomidou.mybatisplus.annotation.KeySequence;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
 
 import java.time.LocalDateTime;
 
@@ -15,7 +17,6 @@ import java.time.LocalDateTime;
 @TableName("oa_mail_folder")
 @KeySequence("oa_mail_folder_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class OaMailFolderDO extends BaseDO {
 
     /**

@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.promotion.enums.combination.CombinationRecordStat
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
@@ -21,8 +24,6 @@ import java.time.LocalDateTime;
 @TableName("promotion_combination_record")
 @KeySequence("promotion_combination_record_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -97,7 +98,7 @@ public class CombinationRecordDO extends BaseDO {
     /**
      * 开团状态
      *
-     * 关联 {@link CombinationRecordStatusEnum}
+     * 枚举 {@link CombinationRecordStatusEnum}
      */
     private Integer status;
     /**

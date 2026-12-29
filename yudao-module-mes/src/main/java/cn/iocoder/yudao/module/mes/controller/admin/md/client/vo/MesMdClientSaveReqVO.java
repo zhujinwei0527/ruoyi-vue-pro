@@ -1,5 +1,7 @@
 package cn.iocoder.yudao.module.mes.controller.admin.md.client.vo;
 
+import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
+import cn.iocoder.yudao.framework.common.validation.InEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -12,7 +14,7 @@ import javax.validation.constraints.Size;
 @Data
 public class MesMdClientSaveReqVO {
 
-    @Schema(description = "客户编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "1024")
+    @Schema(description = "客户编号", example = "1024")
     private Long id;
 
     @Schema(description = "客户编码", requiredMode = Schema.RequiredMode.REQUIRED, example = "C00184")
@@ -92,8 +94,9 @@ public class MesMdClientSaveReqVO {
     @Size(max = 64, message = "统一社会信用代码长度不能超过 64 个字符")
     private String creditCode;
 
-    @Schema(description = "状态", requiredMode = Schema.RequiredMode.REQUIRED, example = "0")
+    @Schema(description = "状态，参见 CommonStatusEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "0")
     @NotNull(message = "状态不能为空")
+    @InEnum(CommonStatusEnum.class)
     private Integer status;
 
     @Schema(description = "备注", example = "备注")

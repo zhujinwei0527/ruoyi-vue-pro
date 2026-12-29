@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.module.erp.dal.dataobject.purchase.ErpPurchaseReturnItemDO;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.math.BigDecimal;
@@ -30,14 +31,22 @@ public interface ErpPurchaseReturnItemMapper extends BaseMapperX<ErpPurchaseRetu
         return selectList(ErpPurchaseReturnItemDO::getReturnId, returnIds);
     }
 
-    default int deleteByReturnId(Long returnId) {
+    default int deleteListByReturnId(Long returnId) {
         return delete(ErpPurchaseReturnItemDO::getReturnId, returnId);
     }
 
+    default int updateForSave(ErpPurchaseReturnItemDO updateObj) {
+        return update(updateObj, new LambdaUpdateWrapper<ErpPurchaseReturnItemDO>()
+                .set(updateObj.getTaxPercent() == null, ErpPurchaseReturnItemDO::getTaxPercent, null)
+                .set(updateObj.getTaxPrice() == null, ErpPurchaseReturnItemDO::getTaxPrice, null)
+                .set(updateObj.getRemark() == null, ErpPurchaseReturnItemDO::getRemark, null)
+                .eq(ErpPurchaseReturnItemDO::getId, updateObj.getId()));
+    }
+
     /**
-     * 基于采购订单编号，查询每个采购订单项的退货数量之和
+     * 基于采购退货编号数组，查询每个采购订单项的退货数量之和
      *
-     * @param returnIds 入库订单项编号数组
+     * @param returnIds 采购退货编号数组
      * @return key：采购订单项编号；value：退货数量之和
      */
     default Map<Long, BigDecimal> selectOrderItemCountSumMapByReturnIds(Collection<Long> returnIds) {

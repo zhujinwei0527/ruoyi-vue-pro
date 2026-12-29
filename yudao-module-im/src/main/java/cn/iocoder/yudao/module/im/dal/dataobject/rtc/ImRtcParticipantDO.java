@@ -6,7 +6,10 @@ import cn.iocoder.yudao.module.im.enums.rtc.ImRtcParticipantStatusEnum;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
@@ -22,8 +25,6 @@ import java.time.LocalDateTime;
 @TableName("im_rtc_participant")
 @KeySequence("im_rtc_participant_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增；MySQL 等数据库可不写
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -49,7 +50,7 @@ public class ImRtcParticipantDO extends BaseDO {
     /**
      * 参与者用户编号
      * <p>
-     * 关联 AdminUserDO 的 id 字段
+     * 关联 {@link cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO#getId()}
      */
     private Long userId;
     /**
@@ -73,7 +74,7 @@ public class ImRtcParticipantDO extends BaseDO {
      */
     private LocalDateTime acceptTime;
     /**
-     * 离开时间；未加入 NULL
+     * 离开时间；离开、拒绝或振铃超时时写入，未写入为 NULL（通话结束时批量改为未应答的参与者不写）
      */
     private LocalDateTime leaveTime;
 

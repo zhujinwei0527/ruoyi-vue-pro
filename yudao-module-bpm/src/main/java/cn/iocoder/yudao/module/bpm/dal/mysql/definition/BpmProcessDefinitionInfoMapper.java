@@ -8,6 +8,11 @@ import org.apache.ibatis.annotations.Mapper;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * BPM 流程定义信息 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface BpmProcessDefinitionInfoMapper extends BaseMapperX<BpmProcessDefinitionInfoDO> {
 
@@ -19,7 +24,7 @@ public interface BpmProcessDefinitionInfoMapper extends BaseMapperX<BpmProcessDe
         return selectOne(BpmProcessDefinitionInfoDO::getProcessDefinitionId, processDefinitionId);
     }
 
-    default void updateByModelId(String modelId, BpmProcessDefinitionInfoDO updateObj) {
+    default void updateListByModelId(String modelId, BpmProcessDefinitionInfoDO updateObj) {
         update(updateObj,
                 new LambdaQueryWrapperX<BpmProcessDefinitionInfoDO>().eq(BpmProcessDefinitionInfoDO::getModelId, modelId));
     }

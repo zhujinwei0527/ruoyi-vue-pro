@@ -55,7 +55,6 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long groupId = groupService.createGroup(reqVO, userId);
-
         // 断言
         PmsKnowledgeGroupDO group = groupMapper.selectById(groupId);
         assertEquals("产品资料", group.getName());
@@ -71,7 +70,6 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         List<PmsKnowledgeGroupDO> groups = groupService.getGroupList(userId);
-
         // 断言
         assertEquals(1, groupMapper.selectListByUserId(userId).stream()
                 .filter(item -> PmsKnowledgeGroupTypeEnum.ALL.getType().equals(item.getType())).count());
@@ -91,6 +89,7 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
         Long libraryId = randomLongId();
         PmsKnowledgeGroupDO customGroup = randomGroupDO(userId, PmsKnowledgeGroupTypeEnum.CUSTOM.getType());
         groupMapper.insert(customGroup);
+        // mock 方法
         when(libraryMemberService.validateLibraryReadable(libraryId, userId))
                 .thenReturn(new PmsKnowledgeLibraryDO().setId(libraryId));
         // 准备参数
@@ -99,7 +98,6 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         groupService.moveLibraryToGroup(reqVO, userId);
-
         // 断言
         PmsKnowledgeGroupRelationDO relation = relationMapper.selectByUserIdAndLibraryId(userId, libraryId);
         assertNotNull(relation);
@@ -123,13 +121,13 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
                 .setLibraryId(libraryId1).setSort(0));
         relationMapper.insert(new PmsKnowledgeGroupRelationDO().setUserId(userId).setGroupId(customGroup.getId())
                 .setLibraryId(libraryId1).setSort(1));
+        // mock 方法
         when(libraryMemberService.getReadableLibraryIdList(userId))
                 .thenReturn(Arrays.asList(libraryId1, libraryId2, libraryId3));
 
         // 调用
         Map<Long, Integer> countMap = groupService.getGroupLibraryCountMap(userId,
                 Arrays.asList(allGroup.getId(), ungroupedGroup.getId(), customGroup.getId()));
-
         // 断言：重复关系按知识库去重，未分组数量不被重复关系影响
         assertEquals(3, countMap.get(allGroup.getId()));
         assertEquals(2, countMap.get(ungroupedGroup.getId()));
@@ -147,6 +145,7 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
         groupMapper.insert(ungrouped);
         relationMapper.insert(new PmsKnowledgeGroupRelationDO().setUserId(userId).setGroupId(customGroup.getId())
                 .setLibraryId(libraryId).setSort(0));
+        // mock 方法
         when(libraryMemberService.validateLibraryReadable(libraryId, userId))
                 .thenReturn(new PmsKnowledgeLibraryDO().setId(libraryId));
         // 准备参数
@@ -155,7 +154,6 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         groupService.moveLibraryToGroup(reqVO, userId);
-
         // 断言
         assertNull(relationMapper.selectByUserIdAndLibraryId(userId, libraryId));
     }
@@ -176,7 +174,6 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
         // 调用
         List<Long> filteredLibraryIds = groupService.filterLibraryIdListByGroup(ungrouped.getId(), userId,
                 Arrays.asList(groupedLibraryId, ungroupedLibraryId));
-
         // 断言
         assertEquals(Collections.singletonList(ungroupedLibraryId), filteredLibraryIds);
     }
@@ -192,8 +189,6 @@ public class PmsKnowledgeGroupServiceImplTest extends BaseDbUnitTest {
         assertServiceException(() -> groupService.deleteGroup(allGroup.getId(), userId),
                 KNOWLEDGE_GROUP_DEFAULT_CANNOT_DELETE);
     }
-
-    // ========== 随机对象 ==========
 
     private PmsKnowledgeGroupDO randomGroupDO(Long userId, Integer type) {
         return randomPojo(PmsKnowledgeGroupDO.class, group -> group.setId(null).setUserId(userId)

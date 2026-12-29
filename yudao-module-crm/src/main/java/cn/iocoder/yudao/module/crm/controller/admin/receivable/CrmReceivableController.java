@@ -1,11 +1,9 @@
 package cn.iocoder.yudao.module.crm.controller.admin.receivable;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.lang.Assert;
 import cn.iocoder.yudao.framework.apilog.core.annotation.ApiAccessLog;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.framework.common.util.collection.MapUtils;
 import cn.iocoder.yudao.framework.common.util.number.NumberUtils;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.framework.excel.core.util.ExcelUtils;
@@ -28,7 +26,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
@@ -40,6 +45,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static cn.iocoder.yudao.framework.apilog.core.enums.OperateTypeEnum.EXPORT;
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.invalidParamException;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 import static cn.iocoder.yudao.framework.common.pojo.PageParam.PAGE_SIZE_NONE;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertListByFlatMap;
@@ -66,7 +72,7 @@ public class CrmReceivableController {
     private DeptApi deptApi;
 
     @PostMapping("/create")
-    @Operation(summary = "创建回款")
+    @Operation(summary = "新增回款")
     @PreAuthorize("@ss.hasPermission('crm:receivable:create')")
     public CommonResult<Long> createReceivable(@Valid @RequestBody CrmReceivableSaveReqVO createReqVO) {
         return success(receivableService.createReceivable(createReqVO));
@@ -76,6 +82,9 @@ public class CrmReceivableController {
     @Operation(summary = "更新回款")
     @PreAuthorize("@ss.hasPermission('crm:receivable:update')")
     public CommonResult<Boolean> updateReceivable(@Valid @RequestBody CrmReceivableSaveReqVO updateReqVO) {
+        if (updateReqVO.getId() == null) {
+            throw invalidParamException("回款编号不能为空");
+        }
         receivableService.updateReceivable(updateReqVO);
         return success(true);
     }
@@ -90,7 +99,7 @@ public class CrmReceivableController {
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得回款")
+    @Operation(summary = "查询回款")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('crm:receivable:query')")
     public CommonResult<CrmReceivableRespVO> getReceivable(@RequestParam("id") Long id) {
@@ -98,15 +107,8 @@ public class CrmReceivableController {
         return success(buildReceivableDetail(receivable));
     }
 
-    private CrmReceivableRespVO buildReceivableDetail(CrmReceivableDO receivable) {
-        if (receivable == null) {
-            return null;
-        }
-        return buildReceivableDetailList(Collections.singletonList(receivable)).get(0);
-    }
-
     @GetMapping("/page")
-    @Operation(summary = "获得回款分页")
+    @Operation(summary = "查询回款分页")
     @PreAuthorize("@ss.hasPermission('crm:receivable:query')")
     public CommonResult<PageResult<CrmReceivableRespVO>> getReceivablePage(@Valid CrmReceivablePageReqVO pageReqVO) {
         PageResult<CrmReceivableDO> pageResult = receivableService.getReceivablePage(pageReqVO, getLoginUserId());
@@ -114,9 +116,11 @@ public class CrmReceivableController {
     }
 
     @GetMapping("/page-by-customer")
-    @Operation(summary = "获得回款分页，基于指定客户")
+    @Operation(summary = "查询指定客户的回款分页")
     public CommonResult<PageResult<CrmReceivableRespVO>> getReceivablePageByCustomer(@Valid CrmReceivablePageReqVO pageReqVO) {
-        Assert.notNull(pageReqVO.getCustomerId(), "客户编号不能为空");
+        if (pageReqVO.getCustomerId() == null) {
+            throw invalidParamException("客户编号不能为空");
+        }
         PageResult<CrmReceivableDO> pageResult = receivableService.getReceivablePageByCustomerId(pageReqVO);
         return success(new PageResult<>(buildReceivableDetailList(pageResult.getList()), pageResult.getTotal()));
     }
@@ -125,44 +129,13 @@ public class CrmReceivableController {
     @Operation(summary = "导出回款 Excel")
     @PreAuthorize("@ss.hasPermission('crm:receivable:export')")
     @ApiAccessLog(operateType = EXPORT)
-    public void exportReceivableExcel(@Valid CrmReceivablePageReqVO exportReqVO,
+    public void exportReceivableExcel(@Valid CrmReceivablePageReqVO pageReqVO,
                                       HttpServletResponse response) throws IOException {
-        exportReqVO.setPageSize(PAGE_SIZE_NONE);
-        List<CrmReceivableDO> list = receivableService.getReceivablePage(exportReqVO, getLoginUserId()).getList();
+        pageReqVO.setPageSize(PAGE_SIZE_NONE);
+        List<CrmReceivableDO> list = receivableService.getReceivablePage(pageReqVO, getLoginUserId()).getList();
         // 导出 Excel
         ExcelUtils.write(response, "回款.xls", "数据", CrmReceivableRespVO.class,
                 buildReceivableDetailList(list));
-    }
-
-    private List<CrmReceivableRespVO> buildReceivableDetailList(List<CrmReceivableDO> receivableList) {
-        if (CollUtil.isEmpty(receivableList)) {
-            return Collections.emptyList();
-        }
-        // 1.1 获取客户列表
-        Map<Long, CrmCustomerDO> customerMap = customerService.getCustomerMap(
-                convertSet(receivableList, CrmReceivableDO::getCustomerId));
-        // 1.2 获取创建人、负责人列表
-        Map<Long, AdminUserRespDTO> userMap = adminUserApi.getUserMap(convertListByFlatMap(receivableList,
-                contact -> Stream.of(NumberUtils.parseLong(contact.getCreator()), contact.getOwnerUserId())));
-        Map<Long, DeptRespDTO> deptMap = deptApi.getDeptMap(convertSet(userMap.values(), AdminUserRespDTO::getDeptId));
-        // 1.3 获得合同列表
-        Map<Long, CrmContractDO> contractMap = contractService.getContractMap(
-                convertSet(receivableList, CrmReceivableDO::getContractId));
-        // 2. 拼接结果
-        return BeanUtils.toBean(receivableList, CrmReceivableRespVO.class, (receivableVO) -> {
-            // 2.1 拼接客户名称
-            findAndThen(customerMap, receivableVO.getCustomerId(), customer -> receivableVO.setCustomerName(customer.getName()));
-            // 2.2 拼接负责人、创建人名称
-            MapUtils.findAndThen(userMap, NumberUtils.parseLong(receivableVO.getCreator()),
-                    user -> receivableVO.setCreatorName(user.getNickname()));
-            MapUtils.findAndThen(userMap, receivableVO.getOwnerUserId(), user -> {
-                receivableVO.setOwnerUserName(user.getNickname());
-                MapUtils.findAndThen(deptMap, user.getDeptId(), dept -> receivableVO.setOwnerUserDeptName(dept.getName()));
-            });
-            // 2.3 拼接合同信息
-            findAndThen(contractMap, receivableVO.getContractId(), contract ->
-                    receivableVO.setContract(BeanUtils.toBean(contract, CrmContractRespVO.class)));
-        });
     }
 
     @PutMapping("/submit")
@@ -174,10 +147,50 @@ public class CrmReceivableController {
     }
 
     @GetMapping("/audit-count")
-    @Operation(summary = "获得待审核回款数量")
+    @Operation(summary = "查询待审核回款数量")
     @PreAuthorize("@ss.hasPermission('crm:receivable:query')")
     public CommonResult<Long> getAuditReceivableCount() {
         return success(receivableService.getAuditReceivableCount(getLoginUserId()));
+    }
+
+    // ========== VO 拼装 ==========
+
+    private CrmReceivableRespVO buildReceivableDetail(CrmReceivableDO receivable) {
+        if (receivable == null) {
+            return null;
+        }
+        return buildReceivableDetailList(Collections.singletonList(receivable)).get(0);
+    }
+
+    private List<CrmReceivableRespVO> buildReceivableDetailList(List<CrmReceivableDO> receivableList) {
+        if (CollUtil.isEmpty(receivableList)) {
+            return Collections.emptyList();
+        }
+        // 1.1 查询客户列表
+        Map<Long, CrmCustomerDO> customerMap = customerService.getCustomerMap(
+                convertSet(receivableList, CrmReceivableDO::getCustomerId));
+        // 1.2 查询创建人、负责人列表
+        Map<Long, AdminUserRespDTO> userMap = adminUserApi.getUserMap(convertListByFlatMap(receivableList,
+                receivable -> Stream.of(NumberUtils.parseLong(receivable.getCreator()), receivable.getOwnerUserId())));
+        Map<Long, DeptRespDTO> deptMap = deptApi.getDeptMap(convertSet(userMap.values(), AdminUserRespDTO::getDeptId));
+        // 1.3 查询合同列表
+        Map<Long, CrmContractDO> contractMap = contractService.getContractMap(
+                convertSet(receivableList, CrmReceivableDO::getContractId));
+        // 2. 拼接结果
+        return BeanUtils.toBean(receivableList, CrmReceivableRespVO.class, (receivableVO) -> {
+            // 2.1 拼接客户名称
+            findAndThen(customerMap, receivableVO.getCustomerId(), customer -> receivableVO.setCustomerName(customer.getName()));
+            // 2.2 拼接负责人、创建人名称
+            findAndThen(userMap, NumberUtils.parseLong(receivableVO.getCreator()),
+                    user -> receivableVO.setCreatorName(user.getNickname()));
+            findAndThen(userMap, receivableVO.getOwnerUserId(), user -> {
+                receivableVO.setOwnerUserName(user.getNickname());
+                findAndThen(deptMap, user.getDeptId(), dept -> receivableVO.setOwnerUserDeptName(dept.getName()));
+            });
+            // 2.3 拼接合同信息
+            findAndThen(contractMap, receivableVO.getContractId(), contract ->
+                    receivableVO.setContract(BeanUtils.toBean(contract, CrmContractRespVO.class)));
+        });
     }
 
 }

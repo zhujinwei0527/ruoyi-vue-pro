@@ -7,9 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 import java.math.BigDecimal;
 
@@ -21,8 +19,6 @@ import java.math.BigDecimal;
 @TableName("fms_cash_flow_extend_config")
 @KeySequence("fms_cash_flow_extend_config_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -50,7 +46,7 @@ public class FmsCashFlowExtendConfigDO extends BaseDO {
      */
     private String remark;
     /**
-     * 表格标识
+     * 现金流量表分类，目前只用 1（主表）
      */
     private Integer category;
     /**

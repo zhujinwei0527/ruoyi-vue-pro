@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertMap;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomLongId;
 import static cn.iocoder.yudao.module.pms.enums.ErrorCodeConstants.KNOWLEDGE_INTERACTION_OBJECT_INVALID;
@@ -60,14 +61,16 @@ public class PmsKnowledgeInteractionTargetServiceImplTest extends BaseMockitoUni
                 .setLibraryId(libraryId).setPermissionId(readablePermissionId).setTitle("可读文件夹").setStatus(1);
         PmsKnowledgeFolderDO unreadableFolder = new PmsKnowledgeFolderDO().setId(randomLongId())
                 .setLibraryId(libraryId).setPermissionId(unreadablePermissionId).setTitle("不可读文件夹").setStatus(1);
+        // mock 方法
         when(libraryMemberService.getReadableLibraryIdList(userId)).thenReturn(Collections.singletonList(libraryId));
-        when(libraryService.getLibraryList(Collections.singleton(libraryId)))
-                .thenReturn(Collections.singletonList(library));
-        when(folderReadService.getFolderList(anyCollection()))
-                .thenReturn(Arrays.asList(readableFolder, unreadableFolder));
-        when(documentService.getDocumentList(anyCollection())).thenReturn(Collections.emptyList());
+        when(libraryService.getLibraryMap(Collections.singleton(libraryId)))
+                .thenReturn(Collections.singletonMap(libraryId, library));
+        when(folderReadService.getFolderMap(anyCollection()))
+                .thenReturn(convertMap(Arrays.asList(readableFolder, unreadableFolder), PmsKnowledgeFolderDO::getId));
+        when(documentService.getDocumentMap(anyCollection())).thenReturn(Collections.emptyMap());
         when(contentPermissionService.getReadableContentPermissionIdSet(Collections.singleton(libraryId), userId))
                 .thenReturn(Collections.singleton(readablePermissionId));
+        // 准备参数
         List<PmsKnowledgeInteractionItemRespVO> targets = Arrays.asList(
                 new PmsKnowledgeInteractionItemRespVO().setId(randomLongId())
                         .setType(PmsKnowledgeObjectTypeEnum.FOLDER.getType())
@@ -78,7 +81,6 @@ public class PmsKnowledgeInteractionTargetServiceImplTest extends BaseMockitoUni
 
         // 调用
         List<PmsKnowledgeInteractionItemRespVO> items = interactionTargetService.getReadableItemList(targets, userId);
-
         // 断言
         assertEquals(1, items.size());
         assertEquals(readableFolder.getId(), CollUtil.getFirst(items).getEntityId());
@@ -89,10 +91,11 @@ public class PmsKnowledgeInteractionTargetServiceImplTest extends BaseMockitoUni
         // mock 数据
         Long userId = randomLongId();
         Long documentId = randomLongId();
+        // mock 方法
         when(documentService.getDocument(documentId, userId)).thenReturn(new PmsKnowledgeDocumentDO()
                 .setId(documentId).setLibraryId(randomLongId()).setType(PmsKnowledgeObjectTypeEnum.FILE.getType()));
 
-        // 调用，并断言
+        // 调用，并断言异常
         assertServiceException(() -> interactionTargetService.validateTargetReadable(
                 PmsKnowledgeObjectTypeEnum.DOCUMENT.getType(), documentId, userId),
                 KNOWLEDGE_INTERACTION_OBJECT_INVALID);

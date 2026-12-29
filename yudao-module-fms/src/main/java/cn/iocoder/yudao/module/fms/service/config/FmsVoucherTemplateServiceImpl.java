@@ -15,6 +15,7 @@ import cn.iocoder.yudao.module.fms.dal.dataobject.config.FmsVoucherTemplateCateg
 import cn.iocoder.yudao.module.fms.dal.dataobject.config.FmsVoucherTemplateDO;
 import cn.iocoder.yudao.module.fms.dal.mysql.config.FmsVoucherTemplateCategoryMapper;
 import cn.iocoder.yudao.module.fms.dal.mysql.config.FmsVoucherTemplateMapper;
+import com.google.common.annotations.VisibleForTesting;
 import com.mzt.logapi.context.LogRecordContext;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import javax.annotation.Resource;
@@ -50,7 +51,6 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
 
     @Resource
     private FmsVoucherTemplateCategoryMapper templateCategoryMapper;
-
     @Resource
     private FmsVoucherTemplateMapper templateMapper;
 
@@ -227,6 +227,9 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
                 item -> ObjUtil.equal(item.getTypeId(), auxiliaryTypeId));
     }
 
+    /**
+     * 统计分录里存在满足条件的辅助核算项目的凭证模板数量
+     */
     private Long getVoucherTemplateCountByAuxiliary(Long accountSetId,
             Predicate<FmsVoucherEntryDO.AuxiliaryItem> predicate) {
         List<FmsVoucherTemplateDO> templates = templateMapper.selectListByAccountSetId(accountSetId);
@@ -237,7 +240,11 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
                         .anyMatch(predicate)).size();
     }
 
-    private FmsVoucherTemplateCategoryDO validateTemplateCategory(Long accountSetId, Long id) {
+    /**
+     * 校验凭证模板分类存在且属于指定账套
+     */
+    @VisibleForTesting
+    FmsVoucherTemplateCategoryDO validateTemplateCategory(Long accountSetId, Long id) {
         FmsVoucherTemplateCategoryDO category = templateCategoryMapper.selectById(id);
         if (category == null || ObjUtil.notEqual(category.getAccountSetId(), accountSetId)) {
             throw exception(VOUCHER_TEMPLATE_CATEGORY_NOT_EXISTS);
@@ -245,7 +252,11 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
         return category;
     }
 
-    private void validateTemplateCategoryNameUnique(Long id, Long accountSetId, String name) {
+    /**
+     * 校验同一账套下模板分类名称唯一，id 为空表示新增
+     */
+    @VisibleForTesting
+    void validateTemplateCategoryNameUnique(Long id, Long accountSetId, String name) {
         FmsVoucherTemplateCategoryDO category = templateCategoryMapper
                 .selectByAccountSetIdAndName(accountSetId, name);
         if (category != null && ObjUtil.notEqual(category.getId(), id)) {
@@ -253,7 +264,11 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
         }
     }
 
-    private FmsVoucherTemplateDO validateVoucherTemplate(Long accountSetId, Long id) {
+    /**
+     * 校验凭证模板存在且属于指定账套
+     */
+    @VisibleForTesting
+    FmsVoucherTemplateDO validateVoucherTemplate(Long accountSetId, Long id) {
         FmsVoucherTemplateDO template = templateMapper.selectById(id);
         if (template == null || ObjUtil.notEqual(template.getAccountSetId(), accountSetId)) {
             throw exception(VOUCHER_TEMPLATE_NOT_EXISTS);
@@ -261,7 +276,13 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
         return template;
     }
 
-    private List<FmsVoucherTemplateDO.Entry> validateAndBuildTemplateEntries(
+    /**
+     * 校验并构造模板分录
+     *
+     * 科目必须启用且为末级，借贷只能填一方；模板可以不填金额，填了金额时借贷必须平衡；辅助核算项目保存类别和名称快照
+     */
+    @VisibleForTesting
+    List<FmsVoucherTemplateDO.Entry> validateAndBuildTemplateEntries(
             Long accountSetId, List<FmsVoucherTemplateEntryVO> entries, Long userId) {
         // 1. 批量校验科目
         Map<Long, FmsSubjectDO> subjectMap = convertMap(
@@ -338,7 +359,13 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
         });
     }
 
-    private void validateTemplateQuantity(FmsVoucherTemplateEntryVO entry,
+    /**
+     * 校验模板分录的数量和单价
+     *
+     * 未启用数量核算的科目不能填写；填写时两者都要大于 0，且乘积按两位小数向下截断后等于分录金额
+     */
+    @VisibleForTesting
+    void validateTemplateQuantity(FmsVoucherTemplateEntryVO entry,
             FmsSubjectDO subject, BigDecimal amount) {
         BigDecimal quantity = ObjUtil.defaultIfNull(entry.getQuantity(), BigDecimal.ZERO);
         BigDecimal unitPrice = ObjUtil.defaultIfNull(entry.getUnitPrice(), BigDecimal.ZERO);
@@ -357,7 +384,11 @@ public class FmsVoucherTemplateServiceImpl implements FmsVoucherTemplateService 
         }
     }
 
-    private void validateTemplateAuxiliaries(FmsVoucherTemplateEntryVO entry, FmsSubjectDO subject) {
+    /**
+     * 校验模板分录的辅助核算类别与科目配置完全一致
+     */
+    @VisibleForTesting
+    void validateTemplateAuxiliaries(FmsVoucherTemplateEntryVO entry, FmsSubjectDO subject) {
         List<Long> auxiliaryTypeIds = ObjUtil.defaultIfNull(subject.getAuxiliaryTypeIds(), Collections.emptyList());
         List<FmsVoucherTemplateEntryVO.AuxiliaryItem> auxiliaries = ObjUtil.defaultIfNull(entry.getAuxiliaries(), Collections.emptyList());
         Set<Long> requestedTypeIds = convertSet(auxiliaries, FmsVoucherTemplateEntryVO.AuxiliaryItem::getTypeId);

@@ -45,8 +45,10 @@ public class PmsWorkItemCommentServiceImplTest extends BaseDbUnitTest {
         // 准备参数
         Long workItemId = randomLongId();
         Long userId = randomLongId();
+        // mock 方法
         when(workItemService.getWritableWorkItem(eq(workItemId), anyLong()))
                 .thenReturn(new PmsWorkItemDO().setId(workItemId).setProjectId(randomLongId()));
+        // 准备参数
         PmsWorkItemCommentSaveReqVO rootReqVO = new PmsWorkItemCommentSaveReqVO()
                 .setWorkItemId(workItemId).setContent("  主评论  ");
 
@@ -55,7 +57,6 @@ public class PmsWorkItemCommentServiceImplTest extends BaseDbUnitTest {
         Long replyId = commentService.createWorkItemComment(new PmsWorkItemCommentSaveReqVO()
                 .setWorkItemId(workItemId).setMainId(rootId).setReplyUserId(userId).setContent("回复"),
                 randomLongId());
-
         // 断言
         assertEquals("  主评论  ", commentMapper.selectById(rootId).getContent());
         assertEquals(rootId, commentMapper.selectById(replyId).getMainId());
@@ -68,6 +69,7 @@ public class PmsWorkItemCommentServiceImplTest extends BaseDbUnitTest {
         PmsWorkItemCommentDO mainComment = randomCommentDO(randomLongId(), randomLongId(), 0L);
         commentMapper.insert(mainComment);
         Long workItemId = randomLongId();
+        // mock 方法
         when(workItemService.getWritableWorkItem(eq(workItemId), anyLong()))
                 .thenReturn(new PmsWorkItemDO().setId(workItemId).setProjectId(randomLongId()));
 
@@ -97,18 +99,16 @@ public class PmsWorkItemCommentServiceImplTest extends BaseDbUnitTest {
         commentMapper.insert(root);
         PmsWorkItemCommentDO reply = randomCommentDO(root.getWorkItemId(), randomLongId(), root.getId());
         commentMapper.insert(reply);
+        // mock 方法
         when(workItemService.getWritableWorkItem(root.getWorkItemId(), userId))
                 .thenReturn(new PmsWorkItemDO().setId(root.getWorkItemId()).setProjectId(randomLongId()));
 
         // 调用
         commentService.deleteWorkItemComment(root.getId(), userId);
-
         // 断言
         assertNull(commentMapper.selectById(root.getId()));
         assertNull(commentMapper.selectById(reply.getId()));
     }
-
-    // ========== 随机对象 ==========
 
     private PmsWorkItemCommentDO randomCommentDO(Long workItemId, Long userId, Long mainId) {
         return randomPojo(PmsWorkItemCommentDO.class, comment -> comment.setId(null).setWorkItemId(workItemId)

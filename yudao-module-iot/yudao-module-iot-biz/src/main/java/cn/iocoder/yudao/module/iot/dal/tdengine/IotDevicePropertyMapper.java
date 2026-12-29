@@ -17,6 +17,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * IoT 设备属性 TDengine Mapper：管理产品属性超级表的结构，读写设备属性数据
+ *
+ * @author 芋道源码
+ */
 @Mapper
 @TDengineDS
 @InterceptorIgnore(tenantLine = "true") // 避免 SQL 解析，因为 JSqlParser 对 TDengine 的 SQL 解析会报错
@@ -78,6 +83,8 @@ public interface IotDevicePropertyMapper {
 
     void alterProductPropertySTableDropField(@Param("productId") Long productId,
                                              @Param("field") TDengineTableField field);
+
+    void dropProductPropertySTable(@Param("productId") Long productId);
 
     void insert(@Param("device") IotDeviceDO device,
                 @Param("properties") Map<String, Object> properties,

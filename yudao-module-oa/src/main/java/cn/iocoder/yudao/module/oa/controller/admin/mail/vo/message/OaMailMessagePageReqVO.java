@@ -6,14 +6,16 @@ import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.module.oa.enums.mail.OaMailFolderKeyEnum;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
+import javax.validation.constraints.AssertTrue;
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.NotNull;
+import javax.validation.constraints.Size;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import javax.validation.constraints.*;
 
 @Schema(description = "管理后台 - 邮件分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class OaMailMessagePageReqVO extends PageParam {
 
     @Schema(description = "邮箱账号编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "1024")

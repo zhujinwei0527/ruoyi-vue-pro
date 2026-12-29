@@ -43,11 +43,10 @@ public interface BargainRecordMapper extends BaseMapperX<BargainRecordDO> {
     }
 
     default BargainRecordDO selectLastByUserIdAndActivityId(Long userId, Long activityId) {
-        return selectOne(new LambdaQueryWrapper<>(BargainRecordDO.class)
+        return selectFirstOne(new LambdaQueryWrapper<>(BargainRecordDO.class)
                 .eq(BargainRecordDO::getUserId, userId)
                 .eq(BargainRecordDO::getActivityId, activityId)
-                .orderByDesc(BargainRecordDO::getId)
-                .last("LIMIT 1"));
+                .orderByDesc(BargainRecordDO::getId));
     }
 
     default Long selectCountByUserIdAndActivityIdAndStatus(
@@ -64,7 +63,7 @@ public interface BargainRecordMapper extends BaseMapperX<BargainRecordDO> {
                 .eq(BargainRecordDO::getBargainPrice, whereBargainPrice));
     }
 
-    default Map<Long, Integer> selectUserCountByActivityIdsAndStatus(Collection<Long> activityIds, Integer status) {
+    default Map<Long, Integer> selectUserCountMapByActivityIdsAndStatus(Collection<Long> activityIds, Integer status) {
         // SQL count 查询
         List<Map<String, Object>> result = selectMaps(new QueryWrapper<BargainRecordDO>()
                 .select("COUNT(DISTINCT(user_id)) AS userCount, activity_id AS activityId")
@@ -81,12 +80,14 @@ public interface BargainRecordMapper extends BaseMapperX<BargainRecordDO> {
     }
 
     @Select("SELECT COUNT(DISTINCT(user_id)) FROM promotion_bargain_record " +
-            "WHERE status = #{status}")
+            "WHERE status = #{status} " +
+            "AND deleted = 0")
     Integer selectUserCountByStatus(@Param("status") Integer status);
 
     @Select("SELECT COUNT(DISTINCT(user_id)) FROM promotion_bargain_record " +
             "WHERE activity_id = #{activityId} " +
-            "AND status = #{status}")
+            "AND status = #{status} " +
+            "AND deleted = 0")
     Integer selectUserCountByActivityIdAndStatus(@Param("activityId") Long activityId,
                                                  @Param("status") Integer status);
 
@@ -97,20 +98,20 @@ public interface BargainRecordMapper extends BaseMapperX<BargainRecordDO> {
                 .orderByDesc(BargainRecordDO::getId));
     }
 
-    default PageResult<BargainRecordDO> selectBargainRecordPage(Long userId, PageParam pageParam) {
+    default PageResult<BargainRecordDO> selectPageByUserId(Long userId, PageParam pageParam) {
         return selectPage(pageParam, new LambdaQueryWrapperX<BargainRecordDO>()
                 .eq(BargainRecordDO::getUserId, userId)
                 .orderByDesc(BargainRecordDO::getId));
     }
 
     default List<BargainRecordDO> selectListByStatusAndCount(Integer status, Integer count) {
-        return selectList(new LambdaQueryWrapper<>(BargainRecordDO.class)
+        return selectListLimitN(new LambdaQueryWrapper<>(BargainRecordDO.class)
                 .eq(BargainRecordDO::getStatus, status)
-                .last("LIMIT " + count));
+                .orderByAsc(BargainRecordDO::getId), count);
     }
 
     /**
-     * 更新砍价的订单编号，前提是 orderId 原本是空的
+     * 更新砍价的订单编号和结束时间，前提是 orderId 原本是空的
      *
      * @param id 砍价记录编号
      * @param orderId 订单编号

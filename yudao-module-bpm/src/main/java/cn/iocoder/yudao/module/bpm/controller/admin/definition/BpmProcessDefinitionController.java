@@ -15,6 +15,8 @@ import cn.iocoder.yudao.module.bpm.service.definition.BpmProcessDefinitionServic
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import javax.annotation.Resource;
+import javax.validation.Valid;
 import org.flowable.bpmn.model.BpmnModel;
 import org.flowable.common.engine.impl.db.SuspensionState;
 import org.flowable.engine.repository.Deployment;
@@ -26,7 +28,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.annotation.Resource;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -50,10 +51,10 @@ public class BpmProcessDefinitionController {
     private BpmCategoryService categoryService;
 
     @GetMapping("/page")
-    @Operation(summary = "获得流程定义分页")
+    @Operation(summary = "查询流程定义分页")
     @PreAuthorize("@ss.hasPermission('bpm:process-definition:query')")
     public CommonResult<PageResult<BpmProcessDefinitionRespVO>> getProcessDefinitionPage(
-            BpmProcessDefinitionPageReqVO pageReqVO) {
+            @Valid BpmProcessDefinitionPageReqVO pageReqVO) {
         PageResult<ProcessDefinition> pageResult = processDefinitionService.getProcessDefinitionPage(pageReqVO);
         if (CollUtil.isEmpty(pageResult.getList())) {
             return success(PageResult.empty(pageResult.getTotal()));
@@ -70,13 +71,13 @@ public class BpmProcessDefinitionController {
                 convertSet(pageResult.getList(), ProcessDefinition::getId));
         // 获得 Form Map
         Map<Long, BpmFormDO> formMap = formService.getFormMap(
-               convertSet(processDefinitionMap.values(), BpmProcessDefinitionInfoDO::getFormId));
+                convertSet(processDefinitionMap.values(), BpmProcessDefinitionInfoDO::getFormId));
         return success(BpmProcessDefinitionConvert.INSTANCE.buildProcessDefinitionPage(
                 pageResult, deploymentMap, processDefinitionMap, formMap, categoryMap));
     }
 
-    @GetMapping ("/list")
-    @Operation(summary = "获得流程定义列表")
+    @GetMapping("/list")
+    @Operation(summary = "查询流程定义列表")
     @Parameter(name = "suspensionState", description = "挂起状态", required = true, example = "1") // 参见 Flowable SuspensionState 枚举
     public CommonResult<List<BpmProcessDefinitionRespVO>> getProcessDefinitionList(
             @RequestParam("suspensionState") Integer suspensionState) {
@@ -102,7 +103,7 @@ public class BpmProcessDefinitionController {
     }
 
     @GetMapping("/simple-list")
-    @Operation(summary = "获得流程定义精简列表", description = "只包含未挂起的流程，主要用于前端的下拉选项")
+    @Operation(summary = "查询流程定义精简列表", description = "只包含未挂起的流程，主要用于前端的下拉选项")
     public CommonResult<List<BpmProcessDefinitionRespVO>> getSimpleProcessDefinitionList() {
         // 只查询未挂起的流程
         List<ProcessDefinition> list = processDefinitionService.getProcessDefinitionListBySuspensionState(
@@ -112,10 +113,10 @@ public class BpmProcessDefinitionController {
                 .setId(definition.getId()).setName(definition.getName()).setKey(definition.getKey())));
     }
 
-    @GetMapping ("/get")
-    @Operation(summary = "获得流程定义")
-    @Parameter(name = "id", description = "流程编号", required = true, example = "1024")
-    @Parameter(name = "key", description = "流程定义标识", required = true, example = "1024")
+    @GetMapping("/get")
+    @Operation(summary = "查询流程定义")
+    @Parameter(name = "id", description = "流程编号，与 key 二选一，同时传入时优先按 id 查询", example = "1024")
+    @Parameter(name = "key", description = "流程定义标识，与 id 二选一，查询该标识下激活的流程定义", example = "process_yudao")
     public CommonResult<BpmProcessDefinitionRespVO> getProcessDefinition(
             @RequestParam(value = "id", required = false) String id,
             @RequestParam(value = "key", required = false) String key) {

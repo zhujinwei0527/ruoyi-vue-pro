@@ -17,7 +17,7 @@ import java.util.Set;
 public interface PmsKnowledgeContentPermissionService {
 
     /**
-     * 创建默认内容权限，公开仅可预览，创建人固定拥有管理权限
+     * 新增默认内容权限，公开仅可预览，创建人固定拥有管理权限
      *
      * @param libraryId 知识库编号
      * @param userId 用户编号
@@ -32,7 +32,7 @@ public interface PmsKnowledgeContentPermissionService {
      * @param targetLibraryId 目标知识库编号
      * @return 原权限编号到新权限编号的映射
      */
-    Map<Long, Long> cloneContentPermissions(Collection<Long> permissionIds, Long targetLibraryId);
+    Map<Long, Long> cloneContentPermissionList(Collection<Long> permissionIds, Long targetLibraryId);
 
     /**
      * 校验当前用户对内容有读取权限
@@ -85,7 +85,7 @@ public interface PmsKnowledgeContentPermissionService {
     boolean isContentReadable(Long permissionId, Long libraryId, Long userId);
 
     /**
-     * 获得内容权限，校验当前用户有读取权限
+     * 查询内容权限，校验当前用户有读取权限
      *
      * @param permissionId 内容权限编号
      * @param userId 用户编号
@@ -94,7 +94,7 @@ public interface PmsKnowledgeContentPermissionService {
     PmsKnowledgeContentPermissionDO getContentPermission(Long permissionId, Long userId);
 
     /**
-     * 获得内容权限的协作者列表，校验当前用户有读取权限
+     * 查询内容权限的协作者列表，校验当前用户有读取权限
      *
      * @param permissionId 内容权限编号
      * @param userId 用户编号
@@ -103,7 +103,7 @@ public interface PmsKnowledgeContentPermissionService {
     List<PmsKnowledgeContentPermissionMemberDO> getContentPermissionMemberList(Long permissionId, Long userId);
 
     /**
-     * 获得当前用户对内容的协作等级，无权限时返回 {@code null}
+     * 查询当前用户对内容的协作等级，无权限时返回 {@code null}
      *
      * @param permissionId 内容权限编号
      * @param libraryId 知识库编号
@@ -113,7 +113,7 @@ public interface PmsKnowledgeContentPermissionService {
     Integer getCurrentUserContentPermissionLevel(Long permissionId, Long libraryId, Long userId);
 
     /**
-     * 获得当前用户对一批内容的协作等级 Map，无权限的权限编号对应 {@code null}
+     * 查询当前用户对一批内容的协作等级 Map，无权限的权限编号对应 {@code null}
      *
      * @param permissionIds 内容权限编号集合
      * @param libraryId 知识库编号
@@ -123,7 +123,7 @@ public interface PmsKnowledgeContentPermissionService {
     Map<Long, Integer> getCurrentUserContentPermissionLevelMap(Collection<Long> permissionIds, Long libraryId, Long userId);
 
     /**
-     * 获得当前用户在知识库中可读的内容权限编号集合
+     * 查询当前用户在知识库中可读的内容权限编号集合
      *
      * @param libraryIds 知识库编号集合
      * @param userId 用户编号
@@ -144,14 +144,14 @@ public interface PmsKnowledgeContentPermissionService {
      *
      * @param permissionIds 内容权限编号集合
      */
-    void deleteUnusedContentPermissions(Set<Long> permissionIds);
+    void deleteUnusedContentPermissionList(Set<Long> permissionIds);
 
     /**
      * 删除知识库的全部内容权限
      *
      * @param libraryId 知识库编号
      */
-    void deleteContentPermissionsByLibraryId(Long libraryId);
+    void deleteContentPermissionListByLibraryId(Long libraryId);
 
     /**
      * 删除知识库内容权限中指定用户和部门的协作者
@@ -160,6 +160,6 @@ public interface PmsKnowledgeContentPermissionService {
      * @param userIds 用户编号集合
      * @param deptIds 部门编号集合
      */
-    void deleteContentPermissionMembersByLibraryId(Long libraryId, Collection<Long> userIds, Collection<Long> deptIds);
+    void deleteContentPermissionMemberListByLibraryId(Long libraryId, Collection<Long> userIds, Collection<Long> deptIds);
 
 }

@@ -1,19 +1,46 @@
-#set ($apiName = "${table.moduleName.substring(0,1).toUpperCase()}${table.moduleName.substring(1)}${simpleClassName}Api")
+#parse("codegen/vue3_vben5_ele/schema/api/types.vm")
 import type { VbenFormSchema } from '#/adapter/form';
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
-import type { ${apiName} } from '#/api/${table.moduleName}/${table.businessName}';
+import type { ${respVOType}#if ($saveReqVOType != $respVOType), ${saveReqVOType}#end#foreach ($subSimpleClassName in $subSimpleClassNames), ${subSimpleClassName}#end } from '#/api/${frontModuleName}/${frontBusinessName}';
 
 import { DICT_TYPE } from '@vben/constants';
-import { getDictOptions } from '@vben/hooks';
+## 特殊：集合字段的字典标签展示，需要使用 getDictLabel
+#set ($collectionDictLabelEnable = $codegenHelper.hasCollectionDictListResult($columns))
+#if (($table.templateType == 11 || $table.templateType == 12) && $codegenHelper.hasSubCollectionDictListResult($subColumnsList))
+#set ($collectionDictLabelEnable = true)
+#end
+#if ($collectionDictLabelEnable)
+import { getBoolDictOptions, getDictLabel, getIntDictOptions, getStringDictOptions } from '@vben/hooks';
+#else
+import { getBoolDictOptions, getIntDictOptions, getStringDictOptions } from '@vben/hooks';
+#end
 #if(${table.templateType} == 2)## 树表需要导入这些
-import { get${simpleClassName}List } from '#/api/${table.moduleName}/${table.businessName}';
+import { get${simpleClassName}List } from '#/api/${frontModuleName}/${frontBusinessName}';
 import { handleTree } from '@vben/utils';
 #end
+## 特殊：日期的范围查询，才需要使用 getRangePickerDefaultProps
+#set ($rangePickerEnable = false)
+#foreach ($column in $columns)
+#if ($column.listOperation && $column.htmlType == "datetime")
+#set ($rangePickerEnable = true)
+#end
+#end
+#if ($table.templateType == 11)
+#foreach ($rangeSubColumns in $subColumnsList)
+#foreach ($column in $rangeSubColumns)
+#if ($column.listOperation && $column.htmlType == "datetime")
+#set ($rangePickerEnable = true)
+#end
+#end
+#end
+#end
+#if ($rangePickerEnable)
 
 import { getRangePickerDefaultProps } from '#/utils';
+#end
 
 /** 新增/修改的表单 */
-export function useFormSchema(): VbenFormSchema[] {
+export function useFormSchema(): VbenFormSchema<${saveReqVOType}>[] {
   return [
     {
       fieldName: 'id',
@@ -32,10 +59,8 @@ export function useFormSchema(): VbenFormSchema[] {
         clearable: true,
         api: async () => {
           const data = await get${simpleClassName}List({});
-          data.unshift({
-            id: 0,
-            ${treeNameColumn.javaField}: '顶级${table.classComment}',
-          });
+          // 顶级节点只有编号、名称，仅对该虚拟节点做类型断言
+          data.unshift({ id: 0, ${treeNameColumn.javaField}: '顶级${table.classComment}' } as ${respVOType});
           return handleTree(data, 'id', '${treeParentColumn.javaField}');
         },
         labelField: '${treeNameColumn.javaField}',
@@ -55,12 +80,14 @@ export function useFormSchema(): VbenFormSchema[] {
   #set ($javaType = $column.javaType)
   #set ($javaField = $column.javaField)
   #set ($comment = $column.columnComment)
-  #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-    #set ($dictMethod = "number")
+  #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+    #set ($dictMethod = "getStringDictOptions")
+  #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+    #set ($dictMethod = "getIntDictOptions")
   #elseif ($javaType == "String")
-    #set ($dictMethod = "string")
+    #set ($dictMethod = "getStringDictOptions")
   #elseif ($javaType == "Boolean")
-    #set ($dictMethod = "boolean")
+    #set ($dictMethod = "getBoolDictOptions")
   #end
     {
       fieldName: '${javaField}',
@@ -83,7 +110,7 @@ export function useFormSchema(): VbenFormSchema[] {
       component: 'Select',
       componentProps: {
         #if ("" != $dictType)## 有数据字典
-        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
         #else##没数据字典
         options: [],
         #end
@@ -91,9 +118,12 @@ export function useFormSchema(): VbenFormSchema[] {
       },
   #elseif($column.htmlType == "checkbox")## 多选框
       component: 'CheckboxGroup',
+      #if ($codegenHelper.isCollection($column))## 集合字段：默认空数组
+      defaultValue: [],
+      #end
       componentProps: {
         #if ("" != $dictType)## 有数据字典
-        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
         #else##没数据字典
         options: [],
         #end
@@ -102,7 +132,7 @@ export function useFormSchema(): VbenFormSchema[] {
       component: 'RadioGroup',
       componentProps: {
         #if ("" != $dictType)## 有数据字典
-        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
         #else##没数据字典
         options: [],
         #end
@@ -137,21 +167,6 @@ export function useFormSchema(): VbenFormSchema[] {
   ];
 }
 
-#if ($importEnable)
-/** 导入的表单 */
-export function useImportFormSchema(): VbenFormSchema[] {
-  return [
-    {
-      fieldName: 'file',
-      label: '${table.classComment}数据',
-      component: 'Upload',
-      rules: 'required',
-      help: '仅允许导入 xls、xlsx 格式文件',
-    },
-  ];
-}
-
-#end
 /** 列表的搜索表单 */
 export function useGridFormSchema(): VbenFormSchema[] {
   return [
@@ -161,12 +176,14 @@ export function useGridFormSchema(): VbenFormSchema[] {
   #set ($javaType = $column.javaType)
   #set ($javaField = $column.javaField)
   #set ($comment = $column.columnComment)
-  #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-    #set ($dictMethod = "number")
+  #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+    #set ($dictMethod = "getStringDictOptions")
+  #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+    #set ($dictMethod = "getIntDictOptions")
   #elseif ($javaType == "String")
-    #set ($dictMethod = "string")
+    #set ($dictMethod = "getStringDictOptions")
   #elseif ($javaType == "Boolean")
-    #set ($dictMethod = "boolean")
+    #set ($dictMethod = "getBoolDictOptions")
   #end
     {
       fieldName: '${javaField}',
@@ -177,12 +194,12 @@ export function useGridFormSchema(): VbenFormSchema[] {
         clearable: true,
         placeholder: '请输入${comment}',
       },
-  #elseif ($column.htmlType == "select" || $column.htmlType == "radio")
+  #elseif ($column.htmlType == "select" || $column.htmlType == "radio" || $codegenHelper.isCollection($column))## 集合字段：单选一个元素，查询包含该元素的记录
       component: 'Select',
       componentProps: {
         clearable: true,
         #if ("" != $dictType)## 设置了 dictType 数据字典的情况
-        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
         #else## 未设置 dictType 数据字典的情况
         options: [],
         #end
@@ -202,12 +219,12 @@ export function useGridFormSchema(): VbenFormSchema[] {
 }
 
 /** 列表的字段 */
-export function useGridColumns(): VxeTableGridOptions<${apiName}.${simpleClassName}>['columns'] {
+export function useGridColumns(): VxeTableGridOptions<${respVOType}>['columns'] {
   return [
 #if ($table.templateType != 2 && $deleteBatchEnable)
   { type: 'checkbox', width: 40 },
 #end
-#if ($table.templateType == 12) ## 内嵌情况
+#if ($table.templateType == 12)## 内嵌情况
       { type: 'expand', width: 80, slots: { content: 'expand_content' } },
 #end
 #foreach($column in $columns)
@@ -221,6 +238,11 @@ export function useGridColumns(): VxeTableGridOptions<${apiName}.${simpleClassNa
       minWidth: 120,
   #if ($column.javaType == "LocalDateTime")## 时间类型
       formatter: 'formatDateTime',
+  #elseif("" != $dictType && $codegenHelper.isCollection($column))## 数据字典（集合字段）：逐个转换为字典标签
+      formatter: ({ cellValue }) =>
+        (cellValue ?? [])
+          .map((value: number | string) => getDictLabel(DICT_TYPE.$dictType.toUpperCase(), value))
+          .join('、'),
   #elseif("" != $dictType)## 数据字典
       cellRender: {
         name: 'CellDict',
@@ -250,11 +272,9 @@ export function useGridColumns(): VxeTableGridOptions<${apiName}.${simpleClassNa
     #set ($subSimpleClassName = $subSimpleClassNames.get($index))
     #set ($subJoinColumn = $subJoinColumns.get($index))##当前 join 字段
     #set ($subSimpleClassName_strikeCase = $subSimpleClassName_strikeCases.get($index))
-// ==================== 子表（$subTable.classComment） ====================
-
-#if ($table.templateType == 11) ## erp 情况
-/** 新增/修改的表单 */
-export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
+#if ($table.templateType == 11)## erp 情况
+/** ${subTable.classComment}新增/修改的表单 */
+export function use${subSimpleClassName}FormSchema(): VbenFormSchema<${subSimpleClassName}>[] {
     return [
         {
             fieldName: 'id',
@@ -271,14 +291,16 @@ export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
                     #set ($javaType = $column.javaType)
                     #set ($javaField = $column.javaField)
                     #set ($comment = $column.columnComment)
-                    #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-                        #set ($dictMethod = "number")
+                    #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+                        #set ($dictMethod = "getStringDictOptions")
+                    #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+                        #set ($dictMethod = "getIntDictOptions")
                     #elseif ($javaType == "String")
-                        #set ($dictMethod = "string")
+                        #set ($dictMethod = "getStringDictOptions")
                     #elseif ($javaType == "Boolean")
-                        #set ($dictMethod = "boolean")
+                        #set ($dictMethod = "getBoolDictOptions")
                     #end
-                    #if ( $column.id == $subJoinColumn.id) ## 特殊：忽略主子表的 join 字段，不用填写
+                    #if ( $column.id == $subJoinColumn.id)## 特殊：忽略主子表的 join 字段，不用填写
                     #else
                         {
                             fieldName: '${javaField}',
@@ -301,7 +323,7 @@ export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
                                 component: 'Select',
                                 componentProps: {
                                     #if ("" != $dictType)## 有数据字典
-                                        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                     #else##没数据字典
                                         options: [],
                                     #end
@@ -309,9 +331,12 @@ export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
                                 },
                             #elseif($column.htmlType == "checkbox")## 多选框
                                 component: 'CheckboxGroup',
+                                #if ($codegenHelper.isCollection($column))## 集合字段：默认空数组
+                                defaultValue: [],
+                                #end
                                 componentProps: {
                                     #if ("" != $dictType)## 有数据字典
-                                        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                     #else##没数据字典
                                         options: [],
                                     #end
@@ -320,7 +345,7 @@ export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
                                 component: 'RadioGroup',
                                 componentProps: {
                                     #if ("" != $dictType)## 有数据字典
-                                        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                     #else##没数据字典
                                         options: [],
                                     #end
@@ -356,7 +381,7 @@ export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
     ];
 }
 
-/** 列表的搜索表单 */
+/** ${subTable.classComment}列表的搜索表单 */
 export function use${subSimpleClassName}GridFormSchema(): VbenFormSchema[] {
     return [
         #foreach($column in $subColumns)
@@ -365,12 +390,14 @@ export function use${subSimpleClassName}GridFormSchema(): VbenFormSchema[] {
                 #set ($javaType = $column.javaType)
                 #set ($javaField = $column.javaField)
                 #set ($comment = $column.columnComment)
-                #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-                    #set ($dictMethod = "number")
+                #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+                    #set ($dictMethod = "getStringDictOptions")
+                #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+                    #set ($dictMethod = "getIntDictOptions")
                 #elseif ($javaType == "String")
-                    #set ($dictMethod = "string")
+                    #set ($dictMethod = "getStringDictOptions")
                 #elseif ($javaType == "Boolean")
-                    #set ($dictMethod = "boolean")
+                    #set ($dictMethod = "getBoolDictOptions")
                 #end
                 {
                     fieldName: '${javaField}',
@@ -381,12 +408,12 @@ export function use${subSimpleClassName}GridFormSchema(): VbenFormSchema[] {
                             clearable: true,
                             placeholder: '请输入${comment}',
                         },
-                    #elseif ($column.htmlType == "select" || $column.htmlType == "radio")
+                    #elseif ($column.htmlType == "select" || $column.htmlType == "radio" || $codegenHelper.isCollection($column))## 集合字段：单选一个元素，查询包含该元素的记录
                         component: 'Select',
                         componentProps: {
                             clearable: true,
                             #if ("" != $dictType)## 设置了 dictType 数据字典的情况
-                                options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                             #else## 未设置 dictType 数据字典的情况
                                 options: [],
                             #end
@@ -405,8 +432,8 @@ export function use${subSimpleClassName}GridFormSchema(): VbenFormSchema[] {
     ];
 }
 
-/** 列表的字段 */
-export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${apiName}.${subSimpleClassName}>['columns'] {
+/** ${subTable.classComment}列表的字段 */
+export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${subSimpleClassName}>['columns'] {
     return [
         #if ($table.templateType != 2 && $deleteBatchEnable)
             { type: 'checkbox', width: 40 },
@@ -422,6 +449,11 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                     minWidth: 120,
                     #if ($column.javaType == "LocalDateTime")## 时间类型
                         formatter: 'formatDateTime',
+                    #elseif("" != $dictType && $codegenHelper.isCollection($column))## 数据字典（集合字段）：逐个转换为字典标签
+                        formatter: ({ cellValue }) =>
+                          (cellValue ?? [])
+                            .map((value: number | string) => getDictLabel(DICT_TYPE.$dictType.toUpperCase(), value))
+                            .join('、'),
                     #elseif("" != $dictType)## 数据字典
                         cellRender: {
                             name: 'CellDict',
@@ -441,23 +473,25 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
 }
 
 #else
-    #if ($subTable.subJoinMany) ## 一对多
-    /** 新增/修改列表的字段 */
-    export function use${subSimpleClassName}GridEditColumns(): VxeTableGridOptions<${apiName}.${subSimpleClassName}>['columns'] {
+    #if ($subTable.subJoinMany)## 一对多
+    /** ${subTable.classComment}新增/修改列表的字段 */
+    export function use${subSimpleClassName}GridEditColumns(): VxeTableGridOptions<${subSimpleClassName}>['columns'] {
         return [
             #foreach($column in $subColumns)
                 #if ($column.createOperation || $column.updateOperation)
-                    #if (!$column.primaryKey && $column.listOperationResult && $column.id != $subJoinColumn.id) ## 特殊：忽略主子表的 join 字段，不用填写
+                    #if (!$column.primaryKey && $column.id != $subJoinColumn.id)## 特殊：忽略主子表的 join 字段，不用填写；编辑列跟随新增、修改操作，与表格的编辑插槽一致
                         #set ($dictType = $column.dictType)
                         #set ($javaType = $column.javaType)
                         #set ($javaField = $column.javaField)
                         #set ($comment = $column.columnComment)
-                        #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-                            #set ($dictMethod = "number")
+                        #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+                            #set ($dictMethod = "getStringDictOptions")
+                        #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+                            #set ($dictMethod = "getIntDictOptions")
                         #elseif ($javaType == "String")
-                            #set ($dictMethod = "string")
+                            #set ($dictMethod = "getStringDictOptions")
                         #elseif ($javaType == "Boolean")
-                            #set ($dictMethod = "boolean")
+                            #set ($dictMethod = "getBoolDictOptions")
                         #end
                         {
                             field: '${javaField}',
@@ -467,7 +501,7 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                             #if ($column.htmlType == "select" || $column.htmlType == "checkbox" || $column.htmlType == "radio")
                                 #if ("" != $dictType)## 有数据字典
                                     params: {
-                                        options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                        options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                     },
                                 #else
                                     params: {
@@ -489,8 +523,8 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
     }
 
     #else
-    /** 新增/修改的表单 */
-    export function use${subSimpleClassName}FormSchema(): VbenFormSchema[] {
+    /** ${subTable.classComment}新增/修改的表单 */
+    export function use${subSimpleClassName}FormSchema(): VbenFormSchema<${subSimpleClassName}>[] {
         return [
             {
                 fieldName: 'id',
@@ -507,14 +541,16 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                         #set ($javaType = $column.javaType)
                         #set ($javaField = $column.javaField)
                         #set ($comment = $column.columnComment)
-                        #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-                            #set ($dictMethod = "number")
+                        #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+                            #set ($dictMethod = "getStringDictOptions")
+                        #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+                            #set ($dictMethod = "getIntDictOptions")
                         #elseif ($javaType == "String")
-                            #set ($dictMethod = "string")
+                            #set ($dictMethod = "getStringDictOptions")
                         #elseif ($javaType == "Boolean")
-                            #set ($dictMethod = "boolean")
+                            #set ($dictMethod = "getBoolDictOptions")
                         #end
-                        #if ( $column.id == $subJoinColumn.id) ## 特殊：忽略主子表的 join 字段，不用填写
+                        #if ( $column.id == $subJoinColumn.id)## 特殊：忽略主子表的 join 字段，不用填写
                         #else
                             {
                                 fieldName: '${javaField}',
@@ -537,7 +573,7 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                                     component: 'Select',
                                     componentProps: {
                                         #if ("" != $dictType)## 有数据字典
-                                            options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                            options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                         #else##没数据字典
                                             options: [],
                                         #end
@@ -545,9 +581,12 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                                     },
                                 #elseif($column.htmlType == "checkbox")## 多选框
                                     component: 'CheckboxGroup',
+                                    #if ($codegenHelper.isCollection($column))## 集合字段：默认空数组
+                                    defaultValue: [],
+                                    #end
                                     componentProps: {
                                         #if ("" != $dictType)## 有数据字典
-                                            options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                            options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                         #else##没数据字典
                                             options: [],
                                         #end
@@ -556,7 +595,7 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                                     component: 'RadioGroup',
                                     componentProps: {
                                         #if ("" != $dictType)## 有数据字典
-                                            options: getDictOptions(DICT_TYPE.$dictType.toUpperCase(), '$dictMethod'),
+                                            options: ${dictMethod}(DICT_TYPE.$dictType.toUpperCase()),
                                         #else##没数据字典
                                             options: [],
                                         #end
@@ -593,9 +632,9 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
     }
 
     #end
-    #if ($table.templateType == 12) ## 内嵌情况
-    /** 列表的字段 */
-    export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${apiName}.${subSimpleClassName}>['columns'] {
+    #if ($table.templateType == 12)## 内嵌情况
+    /** ${subTable.classComment}列表的字段 */
+    export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${subSimpleClassName}>['columns'] {
         return [
             #foreach($column in $subColumns)
                 #if ($column.listOperationResult)
@@ -608,6 +647,11 @@ export function use${subSimpleClassName}GridColumns(): VxeTableGridOptions<${api
                         minWidth: 120,
                         #if ($column.javaType == "LocalDateTime")## 时间类型
                             formatter: 'formatDateTime',
+                        #elseif("" != $dictType && $codegenHelper.isCollection($column))## 数据字典（集合字段）：逐个转换为字典标签
+                            formatter: ({ cellValue }) =>
+                              (cellValue ?? [])
+                                .map((value: number | string) => getDictLabel(DICT_TYPE.$dictType.toUpperCase(), value))
+                                .join('、'),
                         #elseif("" != $dictType)## 数据字典
                             cellRender: {
                                 name: 'CellDict',

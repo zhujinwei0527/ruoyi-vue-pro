@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mes.controller.admin.wm.productreceipt.vo.line.Me
 import cn.iocoder.yudao.module.mes.dal.dataobject.wm.productreceipt.MesWmProductReceiptLineDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.productreceipt.MesWmProductReceiptLineMapper;
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +30,7 @@ public class MesWmProductReceiptLineServiceImpl implements MesWmProductReceiptLi
     private MesWmProductReceiptLineMapper productReceiptLineMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmProductReceiptService productReceiptService;
     @Resource
     private MesWmProductReceiptDetailService productReceiptDetailService;
@@ -85,16 +86,20 @@ public class MesWmProductReceiptLineServiceImpl implements MesWmProductReceiptLi
     }
 
     @Override
-    public List<MesWmProductReceiptLineDO> getProductReceiptLineListByRecptId(Long receiptId) {
-        return productReceiptLineMapper.selectListByRecptId(receiptId);
+    public List<MesWmProductReceiptLineDO> getProductReceiptLineListByReceiptId(Long receiptId) {
+        return productReceiptLineMapper.selectListByReceiptId(receiptId);
     }
 
     @Override
-    public void deleteProductReceiptLineByRecptId(Long receiptId) {
-        productReceiptLineMapper.deleteByRecptId(receiptId);
+    public void deleteProductReceiptLineByReceiptId(Long receiptId) {
+        productReceiptLineMapper.deleteByReceiptId(receiptId);
     }
 
-    private MesWmProductReceiptLineDO validateProductReceiptLineExists(Long id) {
+    /**
+     * 校验产品收货单行存在
+     */
+    @VisibleForTesting
+    MesWmProductReceiptLineDO validateProductReceiptLineExists(Long id) {
         MesWmProductReceiptLineDO line = productReceiptLineMapper.selectById(id);
         if (line == null) {
             throw exception(WM_PRODUCT_RECPT_LINE_NOT_EXISTS);
@@ -105,7 +110,8 @@ public class MesWmProductReceiptLineServiceImpl implements MesWmProductReceiptLi
     /**
      * 校验行保存时的关联数据
      */
-    private void validateProductReceiptLineSaveData(MesWmProductReceiptLineSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateProductReceiptLineSaveData(MesWmProductReceiptLineSaveReqVO reqVO) {
         // 校验父单据存在且为可编辑状态
         productReceiptService.validateProductReceiptEditable(reqVO.getReceiptId());
         // 校验物料存在

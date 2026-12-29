@@ -13,11 +13,19 @@ import java.util.Set;
 public interface PermissionApi extends PermissionCommonApi {
 
     /**
-     * 获得拥有多个角色的用户编号集合
+     * 查询拥有指定角色的用户编号集合
      *
      * @param roleIds 角色编号集合
      * @return 用户编号集合
      */
     Set<Long> getUserRoleIdListByRoleIds(Collection<Long> roleIds);
+
+    /**
+     * 查询用户拥有的、开启状态的角色标识集合
+     *
+     * @param userId 用户编号
+     * @return 角色标识集合
+     */
+    Set<String> getEnabledUserRoleCodeList(Long userId);
 
 }

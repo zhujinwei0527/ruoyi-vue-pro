@@ -2,9 +2,8 @@ package cn.iocoder.yudao.module.mes.controller.admin.wm.batch.vo;
 
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import io.swagger.v3.oas.annotations.media.Schema;
+import javax.validation.constraints.Size;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDateTime;
@@ -13,8 +12,6 @@ import static cn.iocoder.yudao.framework.common.util.date.DateUtils.FORMAT_YEAR_
 
 @Schema(description = "管理后台 - MES 批次管理分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class MesWmBatchPageReqVO extends PageParam {
 
     @Schema(description = "批次编码", example = "BATCH20250314001")
@@ -58,14 +55,17 @@ public class MesWmBatchPageReqVO extends PageParam {
 
     @Schema(description = "生产日期")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "生产日期范围格式不正确")
     private LocalDateTime[] produceDate;
 
     @Schema(description = "有效期")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "有效期范围格式不正确")
     private LocalDateTime[] expireDate;
 
     @Schema(description = "入库日期")
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
+    @Size(min = 2, max = 2, message = "入库日期范围格式不正确")
     private LocalDateTime[] receiptDate;
 
 }

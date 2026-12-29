@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.wm.returnissue.MesWmReturnIssu
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.returnissue.MesWmReturnIssueDetailMapper;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseAreaService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -31,12 +32,11 @@ public class MesWmReturnIssueDetailServiceImpl implements MesWmReturnIssueDetail
     private MesWmReturnIssueDetailMapper issueDetailMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmReturnIssueLineService issueLineService;
     @Resource
     private MesWmWarehouseAreaService warehouseAreaService;
     @Resource
-    @Lazy
     private MesWmMaterialStockService materialStockService;
 
     @Override
@@ -93,7 +93,11 @@ public class MesWmReturnIssueDetailServiceImpl implements MesWmReturnIssueDetail
         issueDetailMapper.deleteByLineId(lineId);
     }
 
-    private void validateReturnIssueDetailExists(Long id) {
+    /**
+     * 校验生产退料明细存在
+     */
+    @VisibleForTesting
+    void validateReturnIssueDetailExists(Long id) {
         if (issueDetailMapper.selectById(id) == null) {
             throw exception(WM_RETURN_ISSUE_DETAIL_NOT_EXISTS);
         }
@@ -102,7 +106,8 @@ public class MesWmReturnIssueDetailServiceImpl implements MesWmReturnIssueDetail
     /**
      * 校验保存时的关联数据
      */
-    private void validateReturnIssueDetailSaveData(MesWmReturnIssueDetailSaveReqVO reqVO) {
+    @VisibleForTesting
+    void validateReturnIssueDetailSaveData(MesWmReturnIssueDetailSaveReqVO reqVO) {
         // 校验父数据存在
         MesWmReturnIssueLineDO line = issueLineService.validateReturnIssueLineExists(reqVO.getLineId());
         if (ObjUtil.notEqual(line.getIssueId(), reqVO.getIssueId())) {
@@ -115,7 +120,7 @@ public class MesWmReturnIssueDetailServiceImpl implements MesWmReturnIssueDetail
         warehouseAreaService.validateWarehouseAreaExists(
                 reqVO.getWarehouseId(), reqVO.getLocationId(), reqVO.getAreaId());
         // 校验库位物料/批次混放规则
-        materialStockService.checkAreaMixingRule(reqVO.getAreaId(), reqVO.getItemId(), reqVO.getBatchId());
+        materialStockService.validateAreaMixingRule(reqVO.getAreaId(), reqVO.getItemId(), reqVO.getBatchId());
         // 校验库存记录
         materialStockService.validateSelectedStock(
                 reqVO.getMaterialStockId(), reqVO.getItemId(), reqVO.getBatchId(), reqVO.getBatchCode(),
@@ -132,7 +137,8 @@ public class MesWmReturnIssueDetailServiceImpl implements MesWmReturnIssueDetail
      * @param excludeDetailId 排除的明细 ID（更新时排除自身，新增时传 null）
      * @param line 退料单行
      */
-    private void validateDetailQuantityNotExceed(Long lineId, BigDecimal newQuantity,
+    @VisibleForTesting
+    void validateDetailQuantityNotExceed(Long lineId, BigDecimal newQuantity,
                                                   Long excludeDetailId, MesWmReturnIssueLineDO line) {
         // 计算已有明细总数量（排除自身）
         List<MesWmReturnIssueDetailDO> details = issueDetailMapper.selectListByLineId(lineId);

@@ -11,9 +11,7 @@ import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,8 +24,6 @@ import java.util.List;
 @TableName(value = "hrm_salary_group", autoResultMap = true)
 @KeySequence("hrm_salary_group_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -42,6 +38,9 @@ public class HrmSalaryGroupDO extends BaseDO {
      */
     public static final String DEFAULT_CHANGE_RULE = "按转正/调薪前后的工资混合计算";
 
+    /**
+     * 编号
+     */
     @TableId
     private Long id;
     /**

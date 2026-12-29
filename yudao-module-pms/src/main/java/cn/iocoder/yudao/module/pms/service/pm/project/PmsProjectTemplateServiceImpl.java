@@ -1,6 +1,6 @@
 package cn.iocoder.yudao.module.pms.service.pm.project;
 
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.pms.controller.admin.pm.project.vo.template.PmsProjectTemplatePageReqVO;
@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.pms.dal.dataobject.pm.project.PmsProjectTemplateD
 import cn.iocoder.yudao.module.pms.dal.mysql.pm.project.PmsProjectTemplateMapper;
 import cn.iocoder.yudao.module.pms.enums.pm.workitem.PmsWorkItemTypeEnum;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -39,7 +40,7 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
     @Override
     public Long createProjectTemplate(PmsProjectTemplateSaveReqVO createReqVO) {
         // 1. 校验模板名称和协作配置
-        validateProjectTemplateNameDuplicate(createReqVO.getName(), createReqVO.getProjectType(), null);
+        validateProjectTemplateNameUnique(createReqVO.getName(), createReqVO.getProjectType(), null);
         validateProjectTemplateConfig(createReqVO);
 
         // 2. 创建项目模板
@@ -52,7 +53,7 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
     public void updateProjectTemplate(PmsProjectTemplateSaveReqVO updateReqVO) {
         // 1. 校验模板存在、名称和协作配置
         validateProjectTemplateExists(updateReqVO.getId());
-        validateProjectTemplateNameDuplicate(updateReqVO.getName(), updateReqVO.getProjectType(), updateReqVO.getId());
+        validateProjectTemplateNameUnique(updateReqVO.getName(), updateReqVO.getProjectType(), updateReqVO.getId());
         validateProjectTemplateConfig(updateReqVO);
 
         // 2. 更新项目模板
@@ -100,7 +101,8 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
      * @param id 模板编号
      * @return 项目模板
      */
-    private PmsProjectTemplateDO validateProjectTemplateExists(Long id) {
+    @VisibleForTesting
+    PmsProjectTemplateDO validateProjectTemplateExists(Long id) {
         PmsProjectTemplateDO template = projectTemplateMapper.selectById(id);
         if (template == null) {
             throw exception(PROJECT_TEMPLATE_NOT_EXISTS);
@@ -112,10 +114,11 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
      * 校验同一项目类型下的模板名称唯一
      *
      * @param name 模板名称
-    * @param projectType 项目类型
-    * @param id 排除的模板编号
-    */
-    private void validateProjectTemplateNameDuplicate(String name, Integer projectType, Long id) {
+     * @param projectType 项目类型
+     * @param id 排除的模板编号
+     */
+    @VisibleForTesting
+    void validateProjectTemplateNameUnique(String name, Integer projectType, Long id) {
         PmsProjectTemplateDO template = projectTemplateMapper
                 .selectByNameAndProjectType(name, projectType);
         if (template == null) {
@@ -124,7 +127,7 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
         if (id == null) {
             throw exception(PROJECT_TEMPLATE_NAME_DUPLICATE);
         }
-        if (ObjectUtil.notEqual(template.getId(), id)) {
+        if (ObjUtil.notEqual(template.getId(), id)) {
             throw exception(PROJECT_TEMPLATE_NAME_DUPLICATE);
         }
     }
@@ -134,7 +137,8 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
      *
      * @param saveReqVO 保存信息
      */
-    private void validateProjectTemplateConfig(PmsProjectTemplateSaveReqVO saveReqVO) {
+    @VisibleForTesting
+    void validateProjectTemplateConfig(PmsProjectTemplateSaveReqVO saveReqVO) {
         Set<Integer> itemTypes = new HashSet<>(saveReqVO.getItemTypes());
         if (itemTypes.size() != saveReqVO.getItemTypes().size()
                 || itemTypes.stream().anyMatch(type -> PmsWorkItemTypeEnum.valueOf(type) == null)) {
@@ -152,7 +156,7 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
                 defaultStatusCountMap.merge(status.getWorkItemType(), 1, Integer::sum);
             }
         }
-        if (itemTypes.stream().anyMatch(type -> ObjectUtil.notEqual(defaultStatusCountMap.get(type), 1))) {
+        if (itemTypes.stream().anyMatch(type -> ObjUtil.notEqual(defaultStatusCountMap.get(type), 1))) {
             throw exception(PROJECT_TEMPLATE_CONFIG_INVALID, "每种工作项必须且只能配置一个初始状态");
         }
 
@@ -168,8 +172,8 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
             }
             for (String statusCode : board.getStatusCodes()) {
                 PmsProjectTemplateSaveReqVO.StatusTemplate status = statusMap.get(statusCode);
-                if (status == null || ObjectUtil.notEqual(status.getWorkItemType(), board.getWorkItemType())
-                        || ObjectUtil.notEqual(status.getBoardCode(), board.getCode())
+                if (status == null || ObjUtil.notEqual(status.getWorkItemType(), board.getWorkItemType())
+                        || ObjUtil.notEqual(status.getBoardCode(), board.getCode())
                         || statusBoardCodeMap.putIfAbsent(statusCode, board.getCode()) != null) {
                     throw exception(PROJECT_TEMPLATE_CONFIG_INVALID, "看板列与状态的类型或编码关系不一致");
                 }
@@ -178,7 +182,7 @@ public class PmsProjectTemplateServiceImpl implements PmsProjectTemplateService 
 
         // 3. 校验每个状态都归属且只归属一个已配置的看板列
         if (saveReqVO.getStatuses().stream().anyMatch(status -> !boardCodes.contains(status.getBoardCode())
-                || ObjectUtil.notEqual(statusBoardCodeMap.get(status.getCode()), status.getBoardCode()))) {
+                || ObjUtil.notEqual(statusBoardCodeMap.get(status.getCode()), status.getBoardCode()))) {
             throw exception(PROJECT_TEMPLATE_CONFIG_INVALID, "状态没有关联看板列或关联了多个看板列");
         }
     }

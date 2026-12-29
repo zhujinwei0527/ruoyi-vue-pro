@@ -10,6 +10,11 @@ import org.apache.ibatis.annotations.Mapper;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * 公众号素材 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface MpMaterialMapper extends BaseMapperX<MpMaterialDO> {
 
@@ -18,15 +23,15 @@ public interface MpMaterialMapper extends BaseMapperX<MpMaterialDO> {
                 MpMaterialDO::getMediaId, mediaId);
     }
 
-    default PageResult<MpMaterialDO> selectPage(MpMaterialPageReqVO pageReqVO) {
-        return selectPage(pageReqVO, new LambdaQueryWrapperX<MpMaterialDO>()
-                .eq(MpMaterialDO::getAccountId, pageReqVO.getAccountId())
-                .eqIfPresent(MpMaterialDO::getPermanent, pageReqVO.getPermanent())
-                .eqIfPresent(MpMaterialDO::getType, pageReqVO.getType())
+    default PageResult<MpMaterialDO> selectPage(MpMaterialPageReqVO reqVO) {
+        return selectPage(reqVO, new LambdaQueryWrapperX<MpMaterialDO>()
+                .eq(MpMaterialDO::getAccountId, reqVO.getAccountId())
+                .eqIfPresent(MpMaterialDO::getPermanent, reqVO.getPermanent())
+                .eqIfPresent(MpMaterialDO::getType, reqVO.getType())
                 .orderByDesc(MpMaterialDO::getId));
     }
 
-    default List<MpMaterialDO> selectListByMediaId(Collection<String> mediaIds) {
+    default List<MpMaterialDO> selectListByMediaIds(Collection<String> mediaIds) {
         return selectList(MpMaterialDO::getMediaId, mediaIds);
     }
 

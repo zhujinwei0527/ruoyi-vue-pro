@@ -67,6 +67,11 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testGetDictDataPage() {
+        // 准备参数
+        DictDataPageReqVO reqVO = new DictDataPageReqVO();
+        reqVO.setLabel("芋");
+        reqVO.setDictType("yunai");
+        reqVO.setStatus(CommonStatusEnum.ENABLE.getStatus());
         // mock 数据
         DictDataDO dbDictData = randomPojo(DictDataDO.class, o -> { // 等会查询到
             o.setLabel("芋艿");
@@ -80,11 +85,6 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
         dictDataMapper.insert(cloneIgnoreId(dbDictData, o -> o.setDictType("nai")));
         // 测试 status 不匹配
         dictDataMapper.insert(cloneIgnoreId(dbDictData, o -> o.setStatus(CommonStatusEnum.DISABLE.getStatus())));
-        // 准备参数
-        DictDataPageReqVO reqVO = new DictDataPageReqVO();
-        reqVO.setLabel("芋");
-        reqVO.setDictType("yunai");
-        reqVO.setStatus(CommonStatusEnum.ENABLE.getStatus());
 
         // 调用
         PageResult<DictDataDO> pageResult = dictDataService.getDictDataPage(reqVO);
@@ -115,7 +115,7 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
                 o -> o.setStatus(randomCommonStatus()))
                 .setId(null); // 防止 id 被赋值
         // mock 方法
-        when(dictTypeService.getDictType(eq(reqVO.getDictType()))).thenReturn(randomDictTypeDO(reqVO.getDictType()));
+        when(dictTypeService.getDictTypeByType(eq(reqVO.getDictType()))).thenReturn(randomDictTypeDO(reqVO.getDictType()));
 
         // 调用
         Long dictDataId = dictDataService.createDictData(reqVO);
@@ -137,11 +137,11 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
             o.setStatus(randomCommonStatus());
         });
         // mock 方法，字典类型
-        when(dictTypeService.getDictType(eq(reqVO.getDictType()))).thenReturn(randomDictTypeDO(reqVO.getDictType()));
+        when(dictTypeService.getDictTypeByType(eq(reqVO.getDictType()))).thenReturn(randomDictTypeDO(reqVO.getDictType()));
 
         // 调用
         dictDataService.updateDictData(reqVO);
-        // 校验是否更新正确
+        // 断言：校验是否更新正确
         DictDataDO dictData = dictDataMapper.selectById(reqVO.getId()); // 获取最新的
         assertPojoEquals(reqVO, dictData);
     }
@@ -156,7 +156,7 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         dictDataService.deleteDictData(id);
-        // 校验数据不存在了
+        // 断言：校验数据不存在了
         assertNull(dictDataMapper.selectById(id));
     }
 
@@ -166,8 +166,8 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
         DictDataDO dbDictData = randomDictDataDO();
         dictDataMapper.insert(dbDictData);// @Sql: 先插入出一条存在的数据
 
-        // 调用成功
-        dictDataService.validateDictDataExists(dbDictData.getId());
+        // 调用，并断言
+        assertDoesNotThrow(() -> dictDataService.validateDictDataExists(dbDictData.getId()));
     }
 
     @Test
@@ -179,10 +179,10 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
     public void testValidateDictTypeExists_success() {
         // mock 方法，数据类型被禁用
         String type = randomString();
-        when(dictTypeService.getDictType(eq(type))).thenReturn(randomDictTypeDO(type));
+        when(dictTypeService.getDictTypeByType(eq(type))).thenReturn(randomDictTypeDO(type));
 
-        // 调用, 成功
-        dictDataService.validateDictTypeExists(type);
+        // 调用，并断言
+        assertDoesNotThrow(() -> dictDataService.validateDictTypeExists(type));
     }
 
     @Test
@@ -194,7 +194,7 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
     public void testValidateDictTypeExists_notEnable() {
         // mock 方法，数据类型被禁用
         String dictType = randomString();
-        when(dictTypeService.getDictType(eq(dictType))).thenReturn(
+        when(dictTypeService.getDictTypeByType(eq(dictType))).thenReturn(
                 randomPojo(DictTypeDO.class, o -> o.setStatus(CommonStatusEnum.DISABLE.getStatus())));
 
         // 调用, 并断言异常
@@ -203,8 +203,8 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testValidateDictDataValueUnique_success() {
-        // 调用，成功
-        dictDataService.validateDictDataValueUnique(randomLongId(), randomString(), randomString());
+        // 调用，并断言
+        assertDoesNotThrow(() -> dictDataService.validateDictDataValueUnique(randomLongId(), randomString(), randomString()));
     }
 
     @Test
@@ -218,7 +218,7 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
             o.setValue(value);
         }));
 
-        // 调用，校验异常
+        // 调用，并断言异常：校验异常
         assertServiceException(() -> dictDataService.validateDictDataValueUnique(null, dictType, value),
                 DICT_DATA_VALUE_DUPLICATE);
     }
@@ -235,23 +235,23 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
             o.setValue(value);
         }));
 
-        // 调用，校验异常
+        // 调用，并断言异常：校验异常
         assertServiceException(() -> dictDataService.validateDictDataValueUnique(id, dictType, value),
                 DICT_DATA_VALUE_DUPLICATE);
     }
 
     @Test
     public void testGetDictDataCountByDictType() {
+        // 准备参数
+        String dictType = "yunai";
         // mock 数据
         dictDataMapper.insert(randomDictDataDO(o -> o.setDictType("yunai")));
         dictDataMapper.insert(randomDictDataDO(o -> o.setDictType("tudou")));
         dictDataMapper.insert(randomDictDataDO(o -> o.setDictType("yunai")));
-        // 准备参数
-        String dictType = "yunai";
 
         // 调用
         long count = dictDataService.getDictDataCountByDictType(dictType);
-        // 校验
+        // 断言
         assertEquals(2L, count);
     }
 
@@ -264,8 +264,8 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
         String dictType = dictDataDO.getDictType();
         List<String> values = singletonList(dictDataDO.getValue());
 
-        // 调用，无需断言
-        dictDataService.validateDictDataList(dictType, values);
+        // 调用，并断言
+        assertDoesNotThrow(() -> dictDataService.validateDictDataList(dictType, values));
     }
 
     @Test
@@ -274,7 +274,21 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
         String dictType = randomString();
         List<String> values = singletonList(randomString());
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
+        assertServiceException(() -> dictDataService.validateDictDataList(dictType, values), DICT_DATA_NOT_EXISTS);
+    }
+
+    @Test
+    public void testValidateDictDataList_otherDictType() {
+        // 准备参数
+        String dictType = "yunai";
+        List<String> values = singletonList("1");
+        // mock 数据：其它字典类型下存在相同的值
+        DictDataDO dictDataDO = randomDictDataDO().setDictType("yunai2").setValue("1")
+                .setStatus(CommonStatusEnum.ENABLE.getStatus());
+        dictDataMapper.insert(dictDataDO);
+
+        // 调用，并断言异常
         assertServiceException(() -> dictDataService.validateDictDataList(dictType, values), DICT_DATA_NOT_EXISTS);
     }
 
@@ -287,46 +301,44 @@ public class DictDataServiceImplTest extends BaseDbUnitTest {
         String dictType = dictDataDO.getDictType();
         List<String> values = singletonList(dictDataDO.getValue());
 
-        // 调用, 并断言异常
+        // 调用，并断言异常
         assertServiceException(() -> dictDataService.validateDictDataList(dictType, values),
                 DICT_DATA_NOT_ENABLE, dictDataDO.getLabel());
     }
 
     @Test
-    public void testGetDictData_dictType() {
+    public void testGetDictDataByDictTypeAndValue() {
+        // 准备参数
+        String dictType = "yunai";
+        String value = "1";
         // mock 数据
         DictDataDO dictDataDO = randomDictDataDO().setDictType("yunai").setValue("1");
         dictDataMapper.insert(dictDataDO);
         DictDataDO dictDataDO02 = randomDictDataDO().setDictType("yunai").setValue("2");
         dictDataMapper.insert(dictDataDO02);
-        // 准备参数
-        String dictType = "yunai";
-        String value = "1";
 
         // 调用
-        DictDataDO dbDictData = dictDataService.getDictData(dictType, value);
+        DictDataDO dbDictData = dictDataService.getDictDataByDictTypeAndValue(dictType, value);
         // 断言
         assertEquals(dictDataDO, dbDictData);
     }
 
     @Test
     public void testParseDictData() {
+        // 准备参数
+        String dictType = "yunai";
+        String label = "1";
         // mock 数据
         DictDataDO dictDataDO = randomDictDataDO().setDictType("yunai").setLabel("1");
         dictDataMapper.insert(dictDataDO);
         DictDataDO dictDataDO02 = randomDictDataDO().setDictType("yunai").setLabel("2");
         dictDataMapper.insert(dictDataDO02);
-        // 准备参数
-        String dictType = "yunai";
-        String label = "1";
 
         // 调用
         DictDataDO dbDictData = dictDataService.parseDictData(dictType, label);
         // 断言
         assertEquals(dictDataDO, dbDictData);
     }
-
-    // ========== 随机对象 ==========
 
     @SafeVarargs
     private static DictDataDO randomDictDataDO(Consumer<DictDataDO>... consumers) {

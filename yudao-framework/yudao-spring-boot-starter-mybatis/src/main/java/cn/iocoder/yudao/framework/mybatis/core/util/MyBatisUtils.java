@@ -7,12 +7,14 @@ import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.framework.common.pojo.SortingField;
 import cn.iocoder.yudao.framework.mybatis.core.enums.DbTypeEnum;
+import cn.iocoder.yudao.framework.mybatis.core.query.MPJLambdaWrapperX;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.core.toolkit.StringPool;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -34,7 +36,7 @@ public class MyBatisUtils {
 
     private static final String MYSQL_ESCAPE_CHARACTER = "`";
 
-    private static final Pattern SAFE_COLUMN_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*$");
+    private static final Pattern SAFE_COLUMN_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]++(?:\\.[a-zA-Z0-9_]++)*+$");
 
     private static final String FIND_IN_SET_VALUE_PLACEHOLDER = "#{value}";
 
@@ -59,6 +61,26 @@ public class MyBatisUtils {
             }
         }
         return page;
+    }
+
+    /**
+     * 构建指定偏移量的分页对象
+     *
+     * @param offset 偏移量，负数按 0 处理，不要求是每页条数的整数倍
+     * @param size 每页条数
+     * @param searchCount 是否查询总数
+     * @param <T> 记录类型
+     * @return 分页对象
+     */
+    public static <T> Page<T> buildPage(long offset, long size, boolean searchCount) {
+        return new Page<T>(1, size, searchCount) {
+
+            @Override
+            public long offset() {
+                return Math.max(offset, 0);
+            }
+
+        };
     }
 
     @SuppressWarnings("PatternVariableCanBeUsed")
@@ -99,6 +121,11 @@ public class MyBatisUtils {
 
     }
 
+    public static <T, S> void addOrder(MPJLambdaWrapperX<T> wrapper, SFunction<S, ?> column,
+                                       SortingField sortingField) {
+        wrapper.orderBy(true, isAscOrder(sortingField.getOrder()), column);
+    }
+
     public static boolean isAscOrder(String order) {
         return SortingField.ORDER_ASC.equals(order);
     }
@@ -107,6 +134,12 @@ public class MyBatisUtils {
         return isAscOrder(order) ? "ASC" : "DESC";
     }
 
+    /**
+     * 将排序字段转换为下划线列名，并校验只包含安全字符，避免拼接到 ORDER BY 时产生 SQL 注入
+     *
+     * @param field 排序字段
+     * @return 列名；转换结果为空或不安全时返回 null
+     */
     private static String buildSafeOrderColumn(String field) {
         String columnName = StrUtil.toUnderlineCase(field);
         if (StrUtil.isEmpty(columnName) || !SAFE_COLUMN_NAME_PATTERN.matcher(columnName).matches()) {
@@ -220,7 +253,13 @@ public class MyBatisUtils {
                 .replace(FIND_IN_SET_VALUE_PLACEHOLDER, "{" + paramIndex + "}");
     }
 
-    private static boolean isSafeColumnName(String columnName) {
+    /**
+     * 判断表名或列名是否只包含字母、数字、下划线及层级分隔点
+     *
+     * @param columnName 表名或列名，可带表别名前缀
+     * @return 是否满足安全标识符格式
+     */
+    static boolean isSafeColumnName(String columnName) {
         return StrUtil.isNotEmpty(columnName) && SAFE_COLUMN_NAME_PATTERN.matcher(columnName).matches();
     }
 

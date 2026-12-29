@@ -9,6 +9,11 @@ import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
 
+/**
+ * HRM 月度工资表 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface HrmSalaryMonthRecordMapper extends BaseMapperX<HrmSalaryMonthRecordDO> {
 
@@ -24,10 +29,9 @@ public interface HrmSalaryMonthRecordMapper extends BaseMapperX<HrmSalaryMonthRe
     }
 
     default HrmSalaryMonthRecordDO selectLast() {
-        return selectOne(new LambdaQueryWrapperX<HrmSalaryMonthRecordDO>()
+        return selectFirstOne(new LambdaQueryWrapperX<HrmSalaryMonthRecordDO>()
                 .orderByDesc(HrmSalaryMonthRecordDO::getYear)
-                .orderByDesc(HrmSalaryMonthRecordDO::getMonth)
-                .last("LIMIT 1"));
+                .orderByDesc(HrmSalaryMonthRecordDO::getMonth));
     }
 
     default PageResult<HrmSalaryMonthRecordDO> selectPage(HrmSalaryMonthRecordPageReqVO reqVO) {

@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.pms.controller.admin.pm.workitem;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.iocoder.yudao.framework.apilog.core.annotation.ApiAccessLog;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
@@ -55,7 +56,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
+import static cn.iocoder.yudao.framework.apilog.core.enums.OperateTypeEnum.EXPORT;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertList;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.convertListByFlatMap;
@@ -83,7 +86,7 @@ public class PmsWorkItemController {
     private AdminUserApi adminUserApi;
 
     @PostMapping("/create")
-    @Operation(summary = "创建工作项")
+    @Operation(summary = "新增工作项")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:create')")
     public CommonResult<Long> createWorkItem(@Valid @RequestBody PmsWorkItemSaveReqVO saveReqVO) {
         return success(workItemService.createWorkItem(saveReqVO, getLoginUserId()));
@@ -125,7 +128,7 @@ public class PmsWorkItemController {
     @Operation(summary = "更新看板列内工作项顺序")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:update')")
     public CommonResult<Boolean> updateWorkItemSort(@Valid @RequestBody PmsWorkItemSortReqVO sortReqVO) {
-        workItemService.updateWorkItemSort(sortReqVO, getLoginUserId());
+        workItemService.updateWorkItemListSort(sortReqVO, getLoginUserId());
         return success(true);
     }
 
@@ -133,7 +136,7 @@ public class PmsWorkItemController {
     @Operation(summary = "更新待规划或迭代内工作项顺序")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:update')")
     public CommonResult<Boolean> updateWorkItemPlanningSort(@Valid @RequestBody PmsWorkItemPlanningSortReqVO sortReqVO) {
-        workItemService.updateWorkItemPlanningSort(sortReqVO, getLoginUserId());
+        workItemService.updateWorkItemListPlanningSort(sortReqVO, getLoginUserId());
         return success(true);
     }
 
@@ -169,12 +172,12 @@ public class PmsWorkItemController {
     @Parameter(name = "id", description = "工作项编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:delete')")
     public CommonResult<Boolean> deleteWorkItem(@RequestParam("id") Long id) {
-        workItemService.deleteWorkItem(id, getLoginUserId());
+        workItemService.deleteWorkItemPermanently(id, getLoginUserId());
         return success(true);
     }
 
     @GetMapping("/get")
-    @Operation(summary = "获得工作项详情")
+    @Operation(summary = "查询工作项详情")
     @Parameter(name = "id", description = "工作项编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:query')")
     public CommonResult<PmsWorkItemRespVO> getWorkItem(@RequestParam("id") Long id) {
@@ -184,7 +187,7 @@ public class PmsWorkItemController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得工作项分页")
+    @Operation(summary = "查询工作项分页")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:query')")
     public CommonResult<PageResult<PmsWorkItemRespVO>> getWorkItemPage(@Valid PmsWorkItemPageReqVO pageReqVO) {
         PageResult<PmsWorkItemDO> pageResult = workItemService.getWorkItemPage(pageReqVO, getLoginUserId());
@@ -192,9 +195,10 @@ public class PmsWorkItemController {
     }
 
     @GetMapping("/export-excel")
-    @Operation(summary = "导出工作项")
+    @Operation(summary = "导出工作项 Excel")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:export')")
-    public void exportWorkItemList(@Valid PmsWorkItemPageReqVO pageReqVO,
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportWorkItemExcel(@Valid PmsWorkItemPageReqVO pageReqVO,
                                     HttpServletResponse response) throws IOException {
         pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
         List<PmsWorkItemDO> list = workItemService.getWorkItemList(pageReqVO, getLoginUserId());
@@ -205,7 +209,7 @@ public class PmsWorkItemController {
     @GetMapping("/get-import-template")
     @Operation(summary = "下载工作项导入模板")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:import')")
-    public void getWorkItemImportTemplate(HttpServletResponse response) throws IOException {
+    public void importTemplate(HttpServletResponse response) throws IOException {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime deadline = now.plusDays(3);
         PmsWorkItemImportExcelVO example = PmsWorkItemImportExcelVO.builder()
@@ -222,11 +226,11 @@ public class PmsWorkItemController {
     @Operation(summary = "导入工作项")
     @Parameters({
             @Parameter(name = "projectId", description = "项目编号", required = true, example = "1024"),
-            @Parameter(name = "type", description = "工作项类型（需求、任务、缺陷）", required = true, example = "1"),
+            @Parameter(name = "type", description = "工作项类型，参见 PmsWorkItemTypeEnum 枚举", required = true, example = "3"),
             @Parameter(name = "file", description = "Excel 文件", required = true)
     })
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:import')")
-    public CommonResult<PmsWorkItemImportRespVO> importWorkItemList(
+    public CommonResult<PmsWorkItemImportRespVO> importExcel(
             @RequestParam("projectId") Long projectId,
             @RequestParam("type") Integer workItemType,
             @RequestParam("file") MultipartFile file) throws Exception {
@@ -235,7 +239,7 @@ public class PmsWorkItemController {
     }
 
     @GetMapping("/board")
-    @Operation(summary = "获得工作项看板")
+    @Operation(summary = "查询工作项看板")
     @PreAuthorize("@ss.hasPermission('pms:pm:work-item:query')")
     public CommonResult<List<PmsWorkItemBoardRespVO>> getWorkItemBoard(@Valid PmsWorkItemBoardReqVO queryReqVO) {
         List<PmsWorkItemBoardRespVO> columns = workItemService.getWorkItemBoard(queryReqVO, getLoginUserId());
@@ -243,7 +247,7 @@ public class PmsWorkItemController {
         return success(columns);
     }
 
-    // ==================== 拼接 VO ====================
+    // ========== VO 拼装 ==========
 
     private PmsWorkItemRespVO buildWorkItemRespVO(PmsWorkItemDO workItem) {
         return CollUtil.getFirst(buildWorkItemRespVOList(Collections.singletonList(workItem)));
@@ -273,8 +277,8 @@ public class PmsWorkItemController {
         Map<Long, PmsWorkItemLabelDO> labelMap = workItemLabelService.getWorkItemLabelMap(
                 convertSetByFlatMap(workItems, PmsWorkItemRespVO::getLabelIds, List::stream));
         // 1.2 批量查询负责人和参与人用户
-        Set<Long> userIds = convertSetByFlatMap(workItems, workItem -> java.util.stream.Stream.concat(
-                java.util.stream.Stream.of(workItem.getAssigneeUserId()),
+        Set<Long> userIds = convertSetByFlatMap(workItems, workItem -> Stream.concat(
+                Stream.of(workItem.getAssigneeUserId()),
                 memberUserIdListMap.getOrDefault(workItem.getId(), Collections.emptyList()).stream()));
         Map<Long, AdminUserRespDTO> userMap = adminUserApi.getUserMap(userIds);
         // 2. 拼接工作项展示字段

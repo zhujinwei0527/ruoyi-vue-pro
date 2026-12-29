@@ -6,6 +6,7 @@ import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.oa.controller.admin.note.vo.category.OaNoteCategorySaveReqVO;
 import cn.iocoder.yudao.module.oa.dal.dataobject.note.OaNoteCategoryDO;
 import cn.iocoder.yudao.module.oa.dal.mysql.note.OaNoteCategoryMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +43,7 @@ public class OaNoteCategoryServiceImpl implements OaNoteCategoryService {
         validateNoteCategoryNameUnique(null, userId, createReqVO.getName());
 
         // 2. 新增笔记目录
-        OaNoteCategoryDO category = BeanUtils.toBean(createReqVO, OaNoteCategoryDO.class).setUserId(userId);
+        OaNoteCategoryDO category = BeanUtils.toBean(createReqVO, OaNoteCategoryDO.class).setId(null).setUserId(userId);
         noteCategoryMapper.insert(category);
         return category.getId();
     }
@@ -105,7 +106,8 @@ public class OaNoteCategoryServiceImpl implements OaNoteCategoryService {
      * @param userId 用户编号
      * @param name 目录名称
      */
-    private void validateNoteCategoryNameUnique(Long id, Long userId, String name) {
+    @VisibleForTesting
+    void validateNoteCategoryNameUnique(Long id, Long userId, String name) {
         OaNoteCategoryDO category = noteCategoryMapper.selectByUserIdAndName(userId, name);
         if (category != null && ObjectUtil.notEqual(category.getId(), id)) {
             throw exception(NOTE_CATEGORY_NAME_DUPLICATE);

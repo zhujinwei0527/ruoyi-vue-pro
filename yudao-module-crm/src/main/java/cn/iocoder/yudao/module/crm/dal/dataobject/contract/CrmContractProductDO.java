@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.crm.dal.dataobject.product.CrmProductDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
@@ -17,8 +20,6 @@ import java.math.BigDecimal;
 @TableName("crm_contract_product")
 @KeySequence("crm_contract_product_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -46,7 +47,7 @@ public class CrmContractProductDO extends BaseDO {
      */
     private BigDecimal productPrice;
     /**
-     * 合同价格, 单位：元
+     * 合同价格，单位：元
      */
     private BigDecimal contractPrice;
     /**
@@ -56,7 +57,7 @@ public class CrmContractProductDO extends BaseDO {
     /**
      * 总计价格，单位：元
      *
-     * totalPrice = businessPrice * count
+     * totalPrice = contractPrice * count
      */
     private BigDecimal totalPrice;
 

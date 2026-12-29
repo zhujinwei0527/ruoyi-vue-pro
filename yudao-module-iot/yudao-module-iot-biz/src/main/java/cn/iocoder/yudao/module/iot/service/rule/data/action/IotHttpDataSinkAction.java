@@ -8,13 +8,20 @@ import cn.iocoder.yudao.module.iot.core.mq.message.IotDeviceMessage;
 import cn.iocoder.yudao.module.iot.dal.dataobject.rule.IotDataSinkDO;
 import cn.iocoder.yudao.module.iot.dal.dataobject.rule.config.IotDataSinkHttpConfig;
 import cn.iocoder.yudao.module.iot.enums.rule.IotDataSinkTypeEnum;
+import javax.annotation.PostConstruct;
+import javax.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.*;
+import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import javax.annotation.Resource;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -29,8 +36,29 @@ import static cn.iocoder.yudao.framework.web.core.util.WebFrameworkUtils.HEADER_
 @Slf4j
 public class IotHttpDataSinkAction implements IotDataRuleAction {
 
+    /**
+     * 连接超时时间
+     *
+     * 设备状态消息会在事务内执行数据流转（持有设备行锁和数据库连接），所以不能使用无超时的共享 RestTemplate
+     */
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    /**
+     * 读取超时时间
+     *
+     * 一般 Webhook 秒级即可响应；过长会拉长状态事务，过短容易误判慢接口，所以取 5 秒
+     */
+    static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
+
     @Resource
+    private RestTemplateBuilder restTemplateBuilder;
+
     private RestTemplate restTemplate;
+
+    @PostConstruct
+    public void init() {
+        // 基于共享的 RestTemplateBuilder 构建私有实例，不影响其它模块使用的 RestTemplate
+        restTemplate = restTemplateBuilder.setConnectTimeout(CONNECT_TIMEOUT).setReadTimeout(READ_TIMEOUT).build();
+    }
 
     @Override
     public Integer getType() {
@@ -77,15 +105,16 @@ public class IotHttpDataSinkAction implements IotDataRuleAction {
             // 2. 发送请求
             responseEntity = restTemplate.exchange(url, method, requestEntity, String.class);
             if (responseEntity.getStatusCode().is2xxSuccessful()) {
-                log.info("[execute][message({}) config({}) url({}) method({}) requestEntity({}) 请求成功({})]",
-                        message, config, url, method, requestEntity, responseEntity);
+                log.info("[execute][messageId({}) dataSinkId({}) method({}) 请求成功，状态码({})]",
+                        message.getId(), dataSink.getId(), method, responseEntity.getStatusCode());
             } else {
-                log.error("[execute][message({}) config({}) url({}) method({}) requestEntity({}) 请求失败({})]",
-                        message, config, url, method, requestEntity, responseEntity);
+                log.error("[execute][messageId({}) dataSinkId({}) method({}) 请求失败，状态码({})]",
+                        message.getId(), dataSink.getId(), method, responseEntity.getStatusCode());
             }
         } catch (Exception e) {
-            log.error("[execute][message({}) config({}) url({}) method({}) requestEntity({}) 请求异常({})]",
-                    message, config, url, method, requestEntity, responseEntity, e);
+            // 异常信息可能包含 URL 中的凭据或响应内容，只记录异常类型
+            log.error("[execute][messageId({}) dataSinkId({}) method({}) 请求异常，异常类型({})]",
+                    message.getId(), dataSink.getId(), method, e.getClass().getName());
         }
     }
 

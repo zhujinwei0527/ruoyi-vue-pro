@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.pay.service.transfer;
 
+import cn.hutool.core.map.MapUtil;
 import cn.hutool.core.collection.ListUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import cn.iocoder.yudao.framework.common.exception.ServiceException;
@@ -36,8 +37,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomPojo;
@@ -92,7 +99,6 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
 
         // 调用：模拟发起转账接口随后返回 PROCESSING，并携带微信确认收款 package 信息
         transferService.notifyTransfer(channel, createNotify);
-
         // 断言：已是 PROCESSING 时仍会补写 package 信息
         PayTransferDO dbTransfer = transferMapper.selectById(transfer.getId());
         assertEquals(PayTransferStatusEnum.PROCESSING.getStatus(), dbTransfer.getStatus());
@@ -115,7 +121,6 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
 
         // 调用：后续同步任务不返回 package 信息
         transferService.notifyTransfer(channel, syncNotify);
-
         // 断言：已有 package 信息不被空值覆盖
         PayTransferDO dbTransfer = transferMapper.selectById(transfer.getId());
         assertEquals("package-info-110", dbTransfer.getChannelPackageInfo());
@@ -248,31 +253,29 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
             PayTransferUnifiedReqDTO unifiedReqDTO = invocation.getArgument(0);
             return PayTransferRespDTO.processingOf("CHANNEL_T001", unifiedReqDTO.getOutTransferNo(), "processing");
         });
-        // mock 方法（mapper）：查询后等待一段时间，放大 select 后 insert 的时间窗口
-        PayTransferMapper transferMapperSpy = mock(PayTransferMapper.class, delegatesTo(transferMapper));
-        doAnswer(invocation -> {
-            PayTransferDO transfer = transferMapper.selectByAppIdAndMerchantOrderId(invocation.getArgument(0),
-                    invocation.getArgument(1));
-            Thread.sleep(300);
-            return transfer;
-        }).when(transferMapperSpy).selectByAppIdAndMerchantOrderId(any(), any());
-        Object target = AopTestUtils.getTargetObject(transferService);
-        ReflectionTestUtils.setField(target, "transferMapper", transferMapperSpy);
+        // mock 方法（channel）：两个请求都到达加锁前的最后一步后，再一起竞争创建锁
+        // 注意：转账单只在锁内查询，不能在查询时等待另一个请求
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        when(channelService.getPayClient(eq(10L))).thenAnswer(invocation -> {
+            barrier.await(10, TimeUnit.SECONDS);
+            return client;
+        });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         List<Throwable> exceptions = new ArrayList<>();
         try {
             // 调用：两个请求并发发起转账
-            List<CompletableFuture<PayTransferCreateRespDTO>> futures = ListUtil.of(
-                    CompletableFuture.supplyAsync(() -> transferService.createTransfer(buildTransferCreateReqDTO())),
-                    CompletableFuture.supplyAsync(() -> transferService.createTransfer(buildTransferCreateReqDTO())));
-            for (CompletableFuture<PayTransferCreateRespDTO> future : futures) {
+            List<Future<PayTransferCreateRespDTO>> futures = Arrays.asList(
+                    executor.submit(() -> transferService.createTransfer(buildTransferCreateReqDTO())),
+                    executor.submit(() -> transferService.createTransfer(buildTransferCreateReqDTO())));
+            for (Future<PayTransferCreateRespDTO> future : futures) {
                 try {
-                    future.get();
-                } catch (Exception ex) {
+                    future.get(10, TimeUnit.SECONDS);
+                } catch (ExecutionException ex) {
                     exceptions.add(ex.getCause());
                 }
             }
         } finally {
-            ReflectionTestUtils.setField(target, "transferMapper", transferMapper);
+            executor.shutdownNow();
         }
         // 断言：只有一个请求创建转账单，另一个请求提示转账单不是关闭状态
         assertEquals(1, exceptions.size());
@@ -299,7 +302,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         assertServiceException(() -> transferService.createTransfer(reqDTO),
                 PAY_TRANSFER_SUBMIT_CHANNEL_ERROR, "PAYEE_NOT_EXIST", "收款账号不存在");
         // 断言
-        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantOrderId(1L, reqDTO.getMerchantTransferId());
+        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantTransferId(1L, reqDTO.getMerchantTransferId());
         assertEquals(PayTransferStatusEnum.CLOSED.getStatus(), dbTransfer.getStatus());
         assertEquals("PAYEE_NOT_EXIST", dbTransfer.getChannelErrorCode());
     }
@@ -372,7 +375,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         assertServiceException(() -> transferService.createTransfer(reqDTO),
                 PAY_TRANSFER_SUBMIT_CHANNEL_ERROR, "PAYEE_NOT_EXIST", "收款账号不存在");
         // 断言：关闭状态已落库
-        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantOrderId(1L, reqDTO.getMerchantTransferId());
+        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantTransferId(1L, reqDTO.getMerchantTransferId());
         assertNotNull(dbTransfer);
         assertEquals(PayTransferStatusEnum.CLOSED.getStatus(), dbTransfer.getStatus());
         assertEquals("PAYEE_NOT_EXIST", dbTransfer.getChannelErrorCode());
@@ -455,7 +458,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         // 调用，并断言异常：非并发更新的通知异常，不能被吞掉
         assertServiceException(() -> transferService.createTransfer(reqDTO), PAY_TRANSFER_NOT_FOUND);
         // 断言
-        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantOrderId(1L, reqDTO.getMerchantTransferId());
+        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantTransferId(1L, reqDTO.getMerchantTransferId());
         assertEquals(PayTransferStatusEnum.WAITING.getStatus(), dbTransfer.getStatus());
     }
 
@@ -476,9 +479,10 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
 
         // 调用，并断言异常：抛出真实的通知异常，而不是渠道错误
         RuntimeException ex = assertThrows(RuntimeException.class, () -> transferService.createTransfer(reqDTO));
+        // 断言
         assertSame(notifyTaskException, ex);
         // 断言：关闭状态随通知事务回滚
-        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantOrderId(1L, reqDTO.getMerchantTransferId());
+        PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantTransferId(1L, reqDTO.getMerchantTransferId());
         assertEquals(PayTransferStatusEnum.WAITING.getStatus(), dbTransfer.getStatus());
         assertNull(dbTransfer.getChannelErrorCode());
     }
@@ -573,7 +577,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
             assertServiceException(() -> transferService.createTransfer(reqDTO),
                     PAY_TRANSFER_NOTIFY_FAIL_STATUS_NOT_WAITING_OR_PROCESSING);
             // 断言
-            PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantOrderId(1L, reqDTO.getMerchantTransferId());
+            PayTransferDO dbTransfer = transferMapper.selectByAppIdAndMerchantTransferId(1L, reqDTO.getMerchantTransferId());
             assertEquals(PayTransferStatusEnum.WAITING.getStatus(), dbTransfer.getStatus());
         }
     }
@@ -605,6 +609,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> transferService.createTransfer(buildTransferCreateReqDTO()),
                 PAY_TRANSFER_CREATE_CHANNEL_NOT_MATCH);
+        // 断言
         assertEquals(PayTransferStatusEnum.CLOSED.getStatus(), transferMapper.selectById(transfer.getId()).getStatus());
         verify(client, never()).unifiedTransfer(any());
     }
@@ -620,6 +625,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> transferService.createTransfer(buildTransferCreateReqDTO()),
                 PAY_TRANSFER_CREATE_PRICE_NOT_MATCH);
+        // 断言
         assertEquals(PayTransferStatusEnum.CLOSED.getStatus(), transferMapper.selectById(transfer.getId()).getStatus());
         verify(client, never()).unifiedTransfer(any());
     }
@@ -648,7 +654,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         assertEquals("佣金提现", dbTransfer.getSubject());
         assertEquals("test@example.com", dbTransfer.getUserAccount());
         assertEquals("芋艿", dbTransfer.getUserName());
-        assertEquals(ImmutableMap.of("sceneId", "1000"), dbTransfer.getChannelExtras());
+        assertEquals(MapUtil.of("sceneId", "1000"), dbTransfer.getChannelExtras());
         assertEquals("http://127.0.0.1/transfer", dbTransfer.getNotifyUrl());
         // 断言：渠道编号更新为本次按渠道编码校验的渠道
         assertEquals(10L, dbTransfer.getChannelId());
@@ -664,7 +670,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         when(client.getTransfer(any())).thenThrow(new RuntimeException("模拟查询超时"));
         // mock 方法（app）：没有配置转账回调地址
         PayAppDO app = randomPojo(PayAppDO.class, o -> o.setId(1L).setTransferNotifyUrl(null));
-        when(appService.validPayApp(eq("demo"))).thenReturn(app);
+        when(appService.validatePayApp(eq("demo"))).thenReturn(app);
         // mock 数据：已存在关闭的转账单
         PayTransferDO closedTransfer = insertClosedTransfer();
 
@@ -691,9 +697,9 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         PayTransferMapper transferMapperSpy = mock(PayTransferMapper.class, delegatesTo(transferMapper));
         doAnswer(invocation -> {
             updateTransferStatus(closedTransfer.getNo(), PayTransferStatusEnum.WAITING.getStatus());
-            return transferMapper.updateByIdAndStatusAndClearChannelResult(invocation.getArgument(0),
+            return transferMapper.updateForRetryByIdAndStatus(invocation.getArgument(0),
                     invocation.getArgument(1), invocation.getArgument(2));
-        }).when(transferMapperSpy).updateByIdAndStatusAndClearChannelResult(any(), any(), any());
+        }).when(transferMapperSpy).updateForRetryByIdAndStatus(any(), any(), any());
         Object target = AopTestUtils.getTargetObject(transferService);
         ReflectionTestUtils.setField(target, "transferMapper", transferMapperSpy);
         try {
@@ -721,13 +727,14 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
 
         // 调用：调用方事务中，先写入自己的数据，再发起转账，渠道错误导致调用方事务回滚
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        // 调用，并断言异常
         assertServiceException(() -> transactionTemplate.executeWithoutResult(status -> {
             transferMapper.insert(outerTransfer);
             transferService.createTransfer(buildTransferCreateReqDTO());
         }), PAY_TRANSFER_SUBMIT_CHANNEL_ERROR, "PAYEE_NOT_EXIST", "收款账号不存在");
         // 断言：调用方事务已回滚，但转账关闭的结果（包括转账通知）已保存
         assertNull(transferMapper.selectById(outerTransfer.getId()));
-        PayTransferDO closedTransfer = transferMapper.selectByAppIdAndMerchantOrderId(1L, "1001");
+        PayTransferDO closedTransfer = transferMapper.selectByAppIdAndMerchantTransferId(1L, "1001");
         assertEquals(PayTransferStatusEnum.CLOSED.getStatus(), closedTransfer.getStatus());
         assertEquals("PAYEE_NOT_EXIST", closedTransfer.getChannelErrorCode());
         verify(notifyService).createPayNotifyTask(eq(PayNotifyTypeEnum.TRANSFER.getType()), eq(closedTransfer.getId()));
@@ -738,6 +745,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
             return PayTransferRespDTO.successOf("CHANNEL_T001", LocalDateTime.now(),
                     unifiedReqDTO.getOutTransferNo(), "success");
         }).when(client).unifiedTransfer(any());
+
         // 调用：使用相同的商户转账编号再次发起
         PayTransferCreateRespDTO respDTO = transactionTemplate.execute(status ->
                 transferService.createTransfer(buildTransferCreateReqDTO()));
@@ -847,11 +855,11 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
     private PayClient<?> mockPayClient() {
         // mock 方法（app）
         PayAppDO app = randomPojo(PayAppDO.class, o -> o.setId(1L).setTransferNotifyUrl("http://127.0.0.1/transfer"));
-        when(appService.validPayApp(eq("demo"))).thenReturn(app);
+        when(appService.validatePayApp(eq("demo"))).thenReturn(app);
         // mock 方法（channel）
         PayChannelDO channel = randomPojo(PayChannelDO.class, o -> o.setId(10L).setAppId(1L)
                 .setCode(PayChannelEnum.ALIPAY_PC.getCode()));
-        when(channelService.validPayChannel(eq(1L), eq(PayChannelEnum.ALIPAY_PC.getCode()))).thenReturn(channel);
+        when(channelService.validatePayChannel(eq(1L), eq(PayChannelEnum.ALIPAY_PC.getCode()))).thenReturn(channel);
         when(payProperties.getTransferNotifyUrl()).thenReturn("http://127.0.0.1");
         // mock 方法（client）
         PayClient<?> client = mock(PayClient.class);
@@ -861,10 +869,10 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
 
     private PayClient<?> mockWeixinPayClient() {
         PayAppDO app = randomPojo(PayAppDO.class, o -> o.setId(1L).setTransferNotifyUrl("http://127.0.0.1/transfer"));
-        when(appService.validPayApp(eq("demo"))).thenReturn(app);
+        when(appService.validatePayApp(eq("demo"))).thenReturn(app);
         PayChannelDO channel = randomPojo(PayChannelDO.class, o -> o.setId(10L).setAppId(1L)
                 .setCode(PayChannelEnum.WX_LITE.getCode()));
-        when(channelService.validPayChannel(eq(1L), eq(PayChannelEnum.WX_LITE.getCode()))).thenReturn(channel);
+        when(channelService.validatePayChannel(eq(1L), eq(PayChannelEnum.WX_LITE.getCode()))).thenReturn(channel);
         when(payProperties.getTransferNotifyUrl()).thenReturn("http://127.0.0.1");
         PayClient<?> client = mock(PayClient.class);
         when(channelService.getPayClient(eq(10L))).thenReturn(client);
@@ -879,7 +887,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
     private PayTransferDO insertClosedTransfer() {
         PayTransferDO transfer = randomPojo(PayTransferDO.class, o -> o.setAppId(1L).setChannelId(9L)
                 .setChannelCode(PayChannelEnum.ALIPAY_PC.getCode()).setMerchantTransferId("1001").setPrice(100)
-                .setUserName("旧的收款人").setChannelExtras(ImmutableMap.of("sceneId", "1005"))
+                .setUserName("旧的收款人").setChannelExtras(MapUtil.of("sceneId", "1005"))
                 .setStatus(PayTransferStatusEnum.CLOSED.getStatus())
                 .setChannelErrorCode("PAYEE_NOT_EXIST").setChannelErrorMsg("收款账号不存在")
                 .setChannelPackageInfo("package-info-001"));
@@ -890,7 +898,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
     private PayTransferDO insertClosedWeixinTransfer() {
         PayTransferDO transfer = randomPojo(PayTransferDO.class, o -> o.setAppId(1L).setChannelId(10L)
                 .setChannelCode(PayChannelEnum.WX_LITE.getCode()).setMerchantTransferId("1001").setPrice(100)
-                .setUserName("旧的收款人").setChannelExtras(ImmutableMap.of("sceneId", "1005"))
+                .setUserName("旧的收款人").setChannelExtras(MapUtil.of("sceneId", "1005"))
                 .setStatus(PayTransferStatusEnum.CLOSED.getStatus()).setChannelTransferNo("WX_TRANSFER_001")
                 .setChannelErrorCode("CANCELLED").setChannelErrorMsg("用户超时未确认")
                 .setChannelPackageInfo("package-info-001"));
@@ -911,7 +919,7 @@ public class PayTransferServiceTest extends BaseDbAndRedisUnitTest {
         return new PayTransferCreateReqDTO().setAppKey("demo").setChannelCode(PayChannelEnum.ALIPAY_PC.getCode())
                 .setUserIp("127.0.0.1").setUserId(1L).setUserType(1)
                 .setMerchantTransferId("1001").setSubject("佣金提现").setPrice(100)
-                .setUserAccount("test@example.com").setUserName("芋艿").setChannelExtras(ImmutableMap.of("sceneId", "1000"));
+                .setUserAccount("test@example.com").setUserName("芋艿").setChannelExtras(MapUtil.of("sceneId", "1000"));
     }
 
 }

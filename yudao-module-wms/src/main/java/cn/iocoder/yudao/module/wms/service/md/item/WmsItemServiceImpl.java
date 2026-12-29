@@ -1,14 +1,17 @@
 package cn.iocoder.yudao.module.wms.service.md.item;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
+import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.wms.controller.admin.md.item.vo.item.WmsItemListReqVO;
 import cn.iocoder.yudao.module.wms.controller.admin.md.item.vo.item.WmsItemPageReqVO;
 import cn.iocoder.yudao.module.wms.controller.admin.md.item.vo.item.WmsItemSaveReqVO;
+import cn.iocoder.yudao.module.wms.dal.dataobject.md.item.WmsItemCategoryDO;
 import cn.iocoder.yudao.module.wms.dal.dataobject.md.item.WmsItemDO;
 import cn.iocoder.yudao.module.wms.dal.mysql.md.item.WmsItemMapper;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +36,7 @@ public class WmsItemServiceImpl implements WmsItemService {
 
     @Resource
     private WmsItemMapper itemMapper;
+
     @Resource
     @Lazy // 延迟加载，避免循环依赖
     private WmsItemCategoryService categoryService;
@@ -71,42 +75,77 @@ public class WmsItemServiceImpl implements WmsItemService {
         itemSkuService.updateItemSkuList(updateReqVO.getId(), updateReqVO.getSkus());
     }
 
-    private void validateItemSaveData(WmsItemSaveReqVO reqVO) {
+    /**
+     * 校验商品的保存数据：商品编号、商品名称唯一，商品分类存在且未停用，商品品牌存在
+     *
+     * @param reqVO 商品保存信息
+     */
+    @VisibleForTesting
+    void validateItemSaveData(WmsItemSaveReqVO reqVO) {
         // 校验商品编号唯一
         validateItemCodeUnique(reqVO.getId(), reqVO.getCode());
         // 校验商品名称唯一
         validateItemNameUnique(reqVO.getId(), reqVO.getName());
-        // 校验商品分类存在
-        validateCategoryExists(reqVO.getCategoryId());
+        // 校验商品分类存在且未停用
+        validateCategoryEnable(reqVO.getCategoryId());
         // 校验商品品牌存在
         validateBrandExists(reqVO.getBrandId());
     }
 
-    private void validateItemCodeUnique(Long id, String code) {
+    /**
+     * 校验商品编号唯一
+     *
+     * @param id 主键，新增时为空
+     * @param code 商品编号
+     */
+    @VisibleForTesting
+    void validateItemCodeUnique(Long id, String code) {
         WmsItemDO item = itemMapper.selectByCode(code);
         if (item == null) {
             return;
         }
-        if (id == null || ObjectUtil.notEqual(item.getId(), id)) {
+        if (ObjUtil.notEqual(item.getId(), id)) {
             throw exception(ITEM_CODE_DUPLICATE);
         }
     }
 
-    private void validateItemNameUnique(Long id, String name) {
+    /**
+     * 校验商品名称唯一
+     *
+     * @param id 主键，新增时为空
+     * @param name 商品名称
+     */
+    @VisibleForTesting
+    void validateItemNameUnique(Long id, String name) {
         WmsItemDO item = itemMapper.selectByName(name);
         if (item == null) {
             return;
         }
-        if (id == null || ObjectUtil.notEqual(item.getId(), id)) {
+        if (ObjUtil.notEqual(item.getId(), id)) {
             throw exception(ITEM_NAME_DUPLICATE);
         }
     }
 
-    private void validateCategoryExists(Long categoryId) {
-        categoryService.validateItemCategoryExists(categoryId);
+    /**
+     * 校验商品分类存在且未停用
+     *
+     * @param categoryId 商品分类编号
+     */
+    @VisibleForTesting
+    void validateCategoryEnable(Long categoryId) {
+        WmsItemCategoryDO category = categoryService.validateItemCategoryExists(categoryId);
+        if (CommonStatusEnum.isDisable(category.getStatus())) {
+            throw exception(ITEM_CATEGORY_IS_DISABLE);
+        }
     }
 
-    private void validateBrandExists(Long brandId) {
+    /**
+     * 校验商品品牌存在，品牌为空时不校验
+     *
+     * @param brandId 商品品牌编号
+     */
+    @VisibleForTesting
+    void validateBrandExists(Long brandId) {
         if (brandId == null) {
             return;
         }
@@ -120,7 +159,7 @@ public class WmsItemServiceImpl implements WmsItemService {
         validateItemExists(id);
 
         // 删除商品和 SKU
-        itemSkuService.deleteItemSkuListByItemId(id);
+        itemSkuService.deleteItemSkuByItemId(id);
         itemMapper.deleteById(id);
     }
 

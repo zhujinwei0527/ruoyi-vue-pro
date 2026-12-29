@@ -1,79 +1,3 @@
-<template>
-  <!-- 搜索框入口 -->
-  <view @click="visible = true">
-    <wd-search :placeholder="placeholder" hide-cancel disabled />
-  </view>
-
-  <!-- 搜索弹窗 -->
-  <wd-popup v-model="visible" position="top" @close="visible = false">
-    <view class="yd-search-form-container" :style="{ paddingTop: `#[[${]]#getNavbarHeight()#[[}]]#px` }">
-#set ($hasDict = 0)
-#foreach ($column in $columns)
-  #if ($hasDict == 0 && $column.listOperation && $column.dictType && "" != $column.dictType)
-    #set ($hasDict = 1)
-  #end
-#end
-#foreach($column in $columns)
-  #if ($column.listOperation)
-    #set ($dictType = $column.dictType)
-    #set ($javaField = $column.javaField)
-    #set ($javaType = $column.javaType)
-    #set ($listOperationCondition = $column.listOperationCondition)
-    #set ($comment = $column.columnComment)
-    #set ($dictMethod = "getDictOptions")
-    #if ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
-      #set ($dictMethod = "getIntDictOptions")
-    #elseif ($javaType == "String")
-      #set ($dictMethod = "getStrDictOptions")
-    #elseif ($javaType == "Boolean")
-      #set ($dictMethod = "getBoolDictOptions")
-    #end
-    #if ($column.htmlType == "input")
-      <view class="yd-search-form-item">
-        <view class="yd-search-form-label">
-          ${comment}
-        </view>
-        <wd-input
-          v-model="formData.${javaField}"
-          placeholder="请输入${comment}"
-          clearable
-        />
-      </view>
-    #elseif ($column.htmlType == "datetime" && $listOperationCondition == "BETWEEN")
-      <yd-search-date-range v-model="formData.${javaField}" label="${comment}" />
-    #elseif (($column.htmlType == "select" || $column.htmlType == "radio") && $dictType && "" != $dictType)
-      <yd-search-picker
-        v-model="formData.${javaField}"
-        label="${comment}"
-        :columns="$dictMethod(DICT_TYPE.$dictType.toUpperCase())"
-        all-option
-      />
-    #else
-      <view class="yd-search-form-item">
-        <view class="yd-search-form-label">
-          ${comment}
-        </view>
-        <wd-input
-          v-model="formData.${javaField}"
-          placeholder="请输入${comment}"
-          clearable
-        />
-      </view>
-    #end
-  #end
-#end
-      <view class="yd-search-form-actions">
-        <wd-button class="flex-1" plain @click="handleReset">
-          重置
-        </wd-button>
-        <wd-button class="flex-1" type="primary" @click="handleSearch">
-          搜索
-        </wd-button>
-      </view>
-    </view>
-  </wd-popup>
-</template>
-
 <script lang="ts" setup>
 #set ($hasDict = 0)
 #set ($hasGetDictOptions = 0)
@@ -84,8 +8,10 @@
 #foreach($column in $columns)
   #if ($column.listOperation && $column.dictType && "" != $column.dictType)
     #set ($hasDict = 1)
-    #if ($column.htmlType == "select" || $column.htmlType == "radio")
-      #if ($column.javaType == "Integer" || $column.javaType == "Long" || $column.javaType == "Byte" || $column.javaType == "Short")
+    #if ($column.htmlType == "select" || $column.htmlType == "radio" || $codegenHelper.isCollection($column))
+      #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+        #set ($hasGetStrDictOptions = 1)
+      #elseif ($column.javaType == "Integer" || $column.javaType == "Long" || $column.javaType == "Byte" || $column.javaType == "Short")
         #set ($hasGetIntDictOptions = 1)
       #elseif ($column.javaType == "String")
         #set ($hasGetStrDictOptions = 1)
@@ -100,6 +26,12 @@
     #set ($hasDateTimeBetween = 1)
   #end
 #end
+#if ($table.templateType == 2)
+#set ($queryReqVOType = "${sceneEnum.prefixClass}${table.className}ListReqVO")
+#else
+#set ($queryReqVOType = "${sceneEnum.prefixClass}${table.className}PageReqVO")
+#end
+import type { ${queryReqVOType} } from '@/api/${frontModuleName}/${frontBusinessName}'
 import { computed, reactive, ref } from 'vue'
 import { getNavbarHeight } from '@/utils'
 #if ($hasDateTimeBetween == 1)
@@ -114,7 +46,7 @@ import { formatDate, formatDateRange } from '@/utils/date'
     #set ($dictImportNames = "${dictImportNames}getIntDictOptions, ")
   #end
   #if ($hasGetStrDictOptions == 1)
-    #set ($dictImportNames = "${dictImportNames}getStrDictOptions, ")
+    #set ($dictImportNames = "${dictImportNames}getStringDictOptions, ")
   #end
   #if ($hasGetBoolDictOptions == 1)
     #set ($dictImportNames = "${dictImportNames}getBoolDictOptions, ")
@@ -126,7 +58,7 @@ import { DICT_TYPE } from '@/utils/constants'
 #end
 
 const emit = defineEmits<{
-  search: [data: Record<string, any>]
+  search: [data: ${queryReqVOType}]
   reset: []
 }>()
 
@@ -156,7 +88,7 @@ const formData = reactive({
 #end
 }) // 搜索表单数据
 
-/** 搜索条件 placeholder 拼接 */
+/** 生成搜索提示 */
 const placeholder = computed(() => {
   const conditions: string[] = []
 #foreach($column in $columns)
@@ -189,7 +121,7 @@ const placeholder = computed(() => {
   return conditions.length > 0 ? conditions.join(' | ') : '搜索${table.classComment}'
 })
 
-/** 搜索按钮操作 */
+/** 提交搜索条件 */
 function handleSearch() {
   visible.value = false
   emit('search', {
@@ -204,7 +136,7 @@ function handleSearch() {
   })
 }
 
-/** 重置按钮操作 */
+/** 重置搜索条件 */
 function handleReset() {
 #foreach($column in $columns)
   #if ($column.listOperation)
@@ -221,3 +153,81 @@ function handleReset() {
   emit('reset')
 }
 </script>
+
+<template>
+  <!-- 搜索框入口 -->
+  <view @click="visible = true">
+    <wd-search :placeholder="placeholder" hide-cancel disabled />
+  </view>
+
+  <!-- 搜索弹窗 -->
+  <wd-popup v-model="visible" position="top" @close="visible = false">
+    <view class="yd-search-form-container" :style="{ paddingTop: `#[[${]]#getNavbarHeight()#[[}]]#px` }">
+#set ($hasDict = 0)
+#foreach ($column in $columns)
+  #if ($hasDict == 0 && $column.listOperation && $column.dictType && "" != $column.dictType)
+    #set ($hasDict = 1)
+  #end
+#end
+#foreach($column in $columns)
+  #if ($column.listOperation)
+    #set ($dictType = $column.dictType)
+    #set ($javaField = $column.javaField)
+    #set ($javaType = $column.javaType)
+    #set ($listOperationCondition = $column.listOperationCondition)
+    #set ($comment = $column.columnComment)
+    #set ($dictMethod = "getDictOptions")
+    #if ($codegenHelper.isLongCollection($column))## Long 集合：使用字符串的字典值，避免超过 JS 安全整数后精度丢失
+      #set ($dictMethod = "getStringDictOptions")
+    #elseif ($javaType == "Integer" || $javaType == "Long" || $javaType == "Byte" || $javaType == "Short")
+      #set ($dictMethod = "getIntDictOptions")
+    #elseif ($javaType == "String")
+      #set ($dictMethod = "getStringDictOptions")
+    #elseif ($javaType == "Boolean")
+      #set ($dictMethod = "getBoolDictOptions")
+    #end
+    #if ($column.htmlType == "input")
+      <view class="yd-search-form-item">
+        <view class="yd-search-form-label">
+          ${comment}
+        </view>
+        <wd-input
+          v-model="formData.${javaField}"
+          placeholder="请输入${comment}"
+          clearable
+        />
+      </view>
+    #elseif ($column.htmlType == "datetime" && $listOperationCondition == "BETWEEN")
+      <yd-search-date-range v-model="formData.${javaField}" label="${comment}" />
+    #elseif (($column.htmlType == "select" || $column.htmlType == "radio" || $codegenHelper.isCollection($column)) && $dictType && "" != $dictType)## 集合（多选）字段按单个元素搜索
+      <yd-search-picker
+        v-model="formData.${javaField}"
+        label="${comment}"
+        :columns="$dictMethod(DICT_TYPE.$dictType.toUpperCase())"
+        all-option
+      />
+    #else
+      <view class="yd-search-form-item">
+        <view class="yd-search-form-label">
+          ${comment}
+        </view>
+        <wd-input
+          v-model="formData.${javaField}"
+          placeholder="请输入${comment}"
+          clearable
+        />
+      </view>
+    #end
+  #end
+#end
+      <view class="yd-search-form-actions">
+        <wd-button class="flex-1" variant="plain" @click="handleReset">
+          重置
+        </wd-button>
+        <wd-button class="flex-1" type="primary" @click="handleSearch">
+          搜索
+        </wd-button>
+      </view>
+    </view>
+  </wd-popup>
+</template>

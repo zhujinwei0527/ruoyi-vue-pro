@@ -5,7 +5,10 @@ import cn.iocoder.yudao.module.erp.dal.dataobject.finance.ErpAccountDO;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -18,8 +21,6 @@ import java.time.LocalDateTime;
 @TableName(value = "erp_purchase_order")
 @KeySequence("erp_purchase_order_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -106,7 +107,7 @@ public class ErpPurchaseOrderDO extends BaseDO {
      */
     private BigDecimal inCount;
 
-    // ========== 采购退货（出库）） ==========
+    // ========== 采购退货（出库） ==========
     /**
      * 采购退货数量
      */

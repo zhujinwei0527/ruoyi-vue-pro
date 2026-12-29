@@ -1,7 +1,7 @@
 package cn.iocoder.yudao.module.pms.service.pm.project;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.pms.controller.admin.pm.project.vo.project.PmsProjectOverviewRespVO;
@@ -20,6 +20,7 @@ import cn.iocoder.yudao.module.pms.service.pm.workitem.PmsWorkItemWorkLogService
 import cn.iocoder.yudao.module.system.api.permission.PermissionApi;
 import cn.iocoder.yudao.module.system.enums.permission.RoleCodeEnum;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -90,7 +91,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
                 .setStatus(PmsProjectStatusEnum.ACTIVE.getStatus()).setSort(0).setAccessTime(LocalDateTime.now());
         projectMapper.insert(project);
 
-        // 2.1 创建人作为项目管理员，并初始化其他项目成员
+        // 2.1 创建人作为项目拥有者，并初始化其他项目成员
         projectMemberService.createProjectMemberList(project.getId(), userId, saveReqVO.getMemberUserIds());
         // 2.2 初始化项目支持的工作项看板状态
         workItemStatusService.initProjectWorkItemStatuses(project.getId(), project.getType());
@@ -141,7 +142,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
         boolean includeAllProject = false;
 
         // 1. 按项目状态和列表场景确定可查询的项目范围
-        if (ObjectUtil.notEqual(PmsProjectStatusEnum.ACTIVE.getStatus(), pageReqVO.getStatus())) {
+        if (ObjUtil.notEqual(PmsProjectStatusEnum.ACTIVE.getStatus(), pageReqVO.getStatus())) {
             projectIds = projectMemberService.getManagedProjectIdListByUserId(userId);
         } else if (PmsProjectSceneTypeEnum.ALL.getType().equals(pageReqVO.getSceneType())) {
             projectIds = projectMemberService.getProjectIdListByUserId(userId);
@@ -186,7 +187,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
     public PmsProjectOverviewRespVO getProjectOverview(Long id, Long userId) {
         // 1.1 校验项目可访问
         projectMemberService.validateProjectReadable(id, userId);
-        // 1.2 查询项目的全部工作项
+        // 1.2 查询项目内生命周期正常的工作项
         List<PmsWorkItemDO> workItems = workItemService.getActiveWorkItemListByProjectId(id);
 
         // 2. 统计工作项状态和类型
@@ -227,7 +228,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
         List<PmsWorkItemDO> assignedWorkItems = new ArrayList<>();
         for (PmsWorkItemDO workItem : workItems) {
             if (userId.equals(workItem.getAssigneeUserId())
-                    && ObjectUtil.notEqual(PmsWorkItemStatusTypeEnum.COMPLETED.getType(), workItem.getStatus())) {
+                    && ObjUtil.notEqual(PmsWorkItemStatusTypeEnum.COMPLETED.getType(), workItem.getStatus())) {
                 assignedWorkItems.add(workItem);
             }
         }
@@ -262,7 +263,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
         validateProjectManagerPermission(id, userId);
 
         // 2. 归档项目，并清除个人项目分组和星标关系
-        int updateCount = projectMapper.updateStatusAndArchiveTimeById(id, PmsProjectStatusEnum.ACTIVE.getStatus(),
+        int updateCount = projectMapper.updateStatusAndArchiveTimeByIdAndStatus(id, PmsProjectStatusEnum.ACTIVE.getStatus(),
                 PmsProjectStatusEnum.ARCHIVED.getStatus(), LocalDateTime.now());
         if (updateCount == 0) {
             throw exception(PROJECT_STATUS_INVALID);
@@ -282,7 +283,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
         validateProjectManagerPermission(id, userId);
 
         // 2. 将项目移入回收站，并清除个人项目分组和星标关系
-        int updateCount = projectMapper.updateStatusAndRecycleTimeById(id, PmsProjectStatusEnum.ACTIVE.getStatus(),
+        int updateCount = projectMapper.updateStatusAndRecycleTimeByIdAndStatus(id, PmsProjectStatusEnum.ACTIVE.getStatus(),
                 PmsProjectStatusEnum.RECYCLED.getStatus(), LocalDateTime.now());
         if (updateCount == 0) {
             throw exception(PROJECT_STATUS_INVALID);
@@ -303,7 +304,7 @@ public class PmsProjectServiceImpl implements PmsProjectService {
         validateProjectManagerPermission(id, userId);
 
         // 2. 恢复为进行中的项目，并清空生命周期时间
-        int updateCount = projectMapper.updateToRestoreById(id, PmsProjectStatusEnum.ACTIVE.getStatus());
+        int updateCount = projectMapper.updateRestoredById(id, PmsProjectStatusEnum.ACTIVE.getStatus());
         if (updateCount == 0) {
             throw exception(PROJECT_STATUS_INVALID);
         }
@@ -311,20 +312,20 @@ public class PmsProjectServiceImpl implements PmsProjectService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteProject(Long id, Long userId) {
+    public void deleteProjectPermanently(Long id, Long userId) {
         // 1.1 锁定项目并校验存在，与个人排序保持一致的加锁顺序（https://t.zsxq.com/V48Hl）
         PmsProjectDO project = getProjectForUpdate(id);
         if (project == null) {
             throw exception(PROJECT_NOT_EXISTS);
         }
         // 1.2 校验项目位于回收站
-        if (ObjectUtil.notEqual(PmsProjectStatusEnum.RECYCLED.getStatus(), project.getStatus())) {
+        if (ObjUtil.notEqual(PmsProjectStatusEnum.RECYCLED.getStatus(), project.getStatus())) {
             throw exception(PROJECT_STATUS_INVALID);
         }
         // 1.3 校验当前用户拥有项目所有者权限
         validateProjectOwnerPermission(id, userId);
 
-        // 2. 删除项目工时、工作项、迭代、成员、个人分组关系和项目
+        // 2. 删除项目工时、工作项、迭代、个人分组关系、成员、星标、公告和项目
         workItemWorkLogService.deleteWorkItemWorkLogListByProjectId(id);
         workItemService.deleteWorkItemListByProjectId(id);
         iterationService.deleteIterationListByProjectId(id);
@@ -341,7 +342,8 @@ public class PmsProjectServiceImpl implements PmsProjectService {
      * @param projectId 项目编号
      * @param userId 后台用户编号
      */
-    private void validateProjectManagerPermission(Long projectId, Long userId) {
+    @VisibleForTesting
+    void validateProjectManagerPermission(Long projectId, Long userId) {
         if (!projectMemberService.hasProjectManagerPermission(projectId, userId)) {
             throw exception(PROJECT_ADMIN_REQUIRED);
         }
@@ -353,7 +355,8 @@ public class PmsProjectServiceImpl implements PmsProjectService {
      * @param projectId 项目编号
      * @param userId 后台用户编号
      */
-    private void validateProjectOwnerPermission(Long projectId, Long userId) {
+    @VisibleForTesting
+    void validateProjectOwnerPermission(Long projectId, Long userId) {
         if (!projectMemberService.hasProjectOwnerPermission(projectId, userId)) {
             throw exception(PROJECT_OWNER_REQUIRED);
         }
@@ -364,8 +367,9 @@ public class PmsProjectServiceImpl implements PmsProjectService {
      *
      * @param project 项目
      */
-    private void validateActiveProject(PmsProjectDO project) {
-        if (ObjectUtil.notEqual(PmsProjectStatusEnum.ACTIVE.getStatus(), project.getStatus())) {
+    @VisibleForTesting
+    void validateActiveProject(PmsProjectDO project) {
+        if (ObjUtil.notEqual(PmsProjectStatusEnum.ACTIVE.getStatus(), project.getStatus())) {
             throw exception(PROJECT_STATUS_INVALID);
         }
     }
@@ -376,7 +380,8 @@ public class PmsProjectServiceImpl implements PmsProjectService {
      * @param id 项目编号
      * @return 项目
      */
-    private PmsProjectDO validateProjectExists(Long id) {
+    @VisibleForTesting
+    PmsProjectDO validateProjectExists(Long id) {
         PmsProjectDO project = projectMapper.selectById(id);
         if (project == null) {
             throw exception(PROJECT_NOT_EXISTS);

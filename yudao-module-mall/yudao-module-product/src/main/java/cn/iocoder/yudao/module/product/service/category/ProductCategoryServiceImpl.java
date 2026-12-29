@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.product.service.category;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
 import cn.iocoder.yudao.framework.common.util.collection.CollectionUtils;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
@@ -9,6 +10,7 @@ import cn.iocoder.yudao.module.product.controller.admin.category.vo.ProductCateg
 import cn.iocoder.yudao.module.product.dal.dataobject.category.ProductCategoryDO;
 import cn.iocoder.yudao.module.product.dal.mysql.category.ProductCategoryMapper;
 import cn.iocoder.yudao.module.product.service.spu.ProductSpuService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -35,6 +37,7 @@ public class ProductCategoryServiceImpl implements ProductCategoryService {
 
     @Resource
     private ProductCategoryMapper productCategoryMapper;
+
     @Resource
     @Lazy // 循环依赖，避免报错
     private ProductSpuService productSpuService;
@@ -84,7 +87,13 @@ public class ProductCategoryServiceImpl implements ProductCategoryService {
         productCategoryMapper.deleteById(id);
     }
 
-    private void validateParentProductCategory(Long id) {
+    /**
+     * 校验父分类：根分类直接通过，否则必须存在且是一级分类
+     *
+     * @param id 父分类编号
+     */
+    @VisibleForTesting
+    void validateParentProductCategory(Long id) {
         // 如果是根分类，无需验证
         if (Objects.equals(id, PARENT_ID_NULL)) {
             return;
@@ -95,12 +104,18 @@ public class ProductCategoryServiceImpl implements ProductCategoryService {
             throw exception(CATEGORY_PARENT_NOT_EXISTS);
         }
         // 父分类不能是二级分类
-        if (!Objects.equals(category.getParentId(), PARENT_ID_NULL)) {
+        if (ObjUtil.notEqual(category.getParentId(), PARENT_ID_NULL)) {
             throw exception(CATEGORY_PARENT_NOT_FIRST_LEVEL);
         }
     }
 
-    private void validateProductCategoryExists(Long id) {
+    /**
+     * 校验商品分类是否存在
+     *
+     * @param id 分类编号
+     */
+    @VisibleForTesting
+    void validateProductCategoryExists(Long id) {
         ProductCategoryDO category = productCategoryMapper.selectById(id);
         if (category == null) {
             throw exception(CATEGORY_NOT_EXISTS);
@@ -123,7 +138,7 @@ public class ProductCategoryServiceImpl implements ProductCategoryService {
                 throw exception(CATEGORY_NOT_EXISTS);
             }
             // 校验分类是否启用
-            if (!CommonStatusEnum.ENABLE.getStatus().equals(category.getStatus())) {
+            if (CommonStatusEnum.isDisable(category.getStatus())) {
                 throw exception(CATEGORY_DISABLED, category.getName());
             }
             // 商品分类层级校验，必须使用第二级的商品分类
@@ -144,7 +159,7 @@ public class ProductCategoryServiceImpl implements ProductCategoryService {
         if (category == null) {
             throw exception(CATEGORY_NOT_EXISTS);
         }
-        if (Objects.equals(category.getStatus(), CommonStatusEnum.DISABLE.getStatus())) {
+        if (CommonStatusEnum.isDisable(category.getStatus())) {
             throw exception(CATEGORY_DISABLED, category.getName());
         }
     }
@@ -182,7 +197,7 @@ public class ProductCategoryServiceImpl implements ProductCategoryService {
 
     @Override
     public List<ProductCategoryDO> getEnableCategoryList(List<Long> ids) {
-        return productCategoryMapper.selectListByIdAndStatus(ids, CommonStatusEnum.ENABLE.getStatus());
+        return productCategoryMapper.selectListByIdsAndStatus(ids, CommonStatusEnum.ENABLE.getStatus());
     }
 
 }

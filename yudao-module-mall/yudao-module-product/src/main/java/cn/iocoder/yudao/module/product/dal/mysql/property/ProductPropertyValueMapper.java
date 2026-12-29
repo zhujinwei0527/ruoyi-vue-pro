@@ -10,21 +10,26 @@ import org.apache.ibatis.annotations.Mapper;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * 商品属性值 Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface ProductPropertyValueMapper extends BaseMapperX<ProductPropertyValueDO> {
 
-    default List<ProductPropertyValueDO> selectListByPropertyId(Collection<Long> propertyIds) {
+    default List<ProductPropertyValueDO> selectListByPropertyIds(Collection<Long> propertyIds) {
         return selectList(new LambdaQueryWrapperX<ProductPropertyValueDO>()
                 .inIfPresent(ProductPropertyValueDO::getPropertyId, propertyIds));
     }
 
-    default ProductPropertyValueDO selectByName(Long propertyId, String name) {
+    default ProductPropertyValueDO selectByPropertyIdAndName(Long propertyId, String name) {
         return selectOne(new LambdaQueryWrapperX<ProductPropertyValueDO>()
                 .eq(ProductPropertyValueDO::getPropertyId, propertyId)
                 .eq(ProductPropertyValueDO::getName, name));
     }
 
-    default void deleteByPropertyId(Long propertyId) {
+    default void deleteListByPropertyId(Long propertyId) {
         delete(new LambdaQueryWrapperX<ProductPropertyValueDO>()
                 .eq(ProductPropertyValueDO::getPropertyId, propertyId));
     }

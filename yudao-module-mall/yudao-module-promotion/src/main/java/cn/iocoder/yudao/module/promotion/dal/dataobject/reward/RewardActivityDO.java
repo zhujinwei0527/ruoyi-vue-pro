@@ -11,7 +11,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
@@ -26,7 +25,6 @@ import java.util.Map;
 @TableName(value = "promotion_reward_activity", autoResultMap = true)
 @KeySequence("promotion_reward_activity_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class RewardActivityDO extends BaseDO {
 
     /**
@@ -105,9 +103,9 @@ public class RewardActivityDO extends BaseDO {
          */
         private Integer point;
         /**
-         * 赠送的优惠劵
+         * 赠送的优惠券
          *
-         * key: 优惠劵模版编号
+         * key: 优惠券模板编号
          * value：对应的优惠券数量
          *
          * 目的：用于订单支付后赠送优惠券

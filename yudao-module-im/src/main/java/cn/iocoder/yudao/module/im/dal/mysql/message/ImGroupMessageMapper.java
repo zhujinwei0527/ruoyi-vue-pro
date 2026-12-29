@@ -3,7 +3,6 @@ package cn.iocoder.yudao.module.im.dal.mysql.message;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
-import cn.iocoder.yudao.framework.mybatis.core.query.QueryWrapperX;
 import cn.iocoder.yudao.framework.mybatis.core.util.MyBatisUtils;
 import cn.iocoder.yudao.module.im.controller.admin.manager.message.vo.group.ImGroupMessageManagerPageReqVO;
 import cn.iocoder.yudao.module.im.dal.dataobject.message.ImGroupMessageDO;
@@ -27,7 +26,7 @@ public interface ImGroupMessageMapper extends BaseMapperX<ImGroupMessageDO> {
      * 根据 minId + 时间窗口增量拉取群聊消息
      *
      * @param userId      当前用户编号
-     * @param groupIds    候选群编号集合（当前在群 ∪ 窗口内退群），不能为空
+     * @param groupIds    候选群编号集合（用户曾经加入的群，含已退群），不能为空
      * @param minId       最小消息 id（不含）
      * @param minSendTime 最早发送时间（不含），限制离线消息时间窗口
      * @param size        拉取数量
@@ -35,33 +34,31 @@ public interface ImGroupMessageMapper extends BaseMapperX<ImGroupMessageDO> {
      */
     default List<ImGroupMessageDO> selectListByMinId(Long userId, Collection<Long> groupIds, Long minId,
                                                      LocalDateTime minSendTime, Integer size) {
-        QueryWrapperX<ImGroupMessageDO> wrapper = new QueryWrapperX<>();
-        wrapper.in("group_id", groupIds)
-                .gt("id", minId)
-                .gt("send_time", minSendTime)
+        LambdaQueryWrapperX<ImGroupMessageDO> wrapper = new LambdaQueryWrapperX<>();
+        wrapper.in(ImGroupMessageDO::getGroupId, groupIds)
+                .gt(ImGroupMessageDO::getId, minId)
+                .gt(ImGroupMessageDO::getSendTime, minSendTime)
                 .apply(MyBatisUtils.findInSet("receiver_user_ids"), userId)
-                .orderByAsc("id");
-        wrapper.limitN(size);
-        return selectList(wrapper);
+                .orderByAsc(ImGroupMessageDO::getId);
+        return selectListLimitN(wrapper, size);
     }
 
     /**
      * 查询群聊历史消息（游标拉取）
      *
-     * @param userId 当前用户编号
+     * @param userId  当前用户编号
      * @param groupId 群编号
-     * @param maxId  起始消息 id（不含），为空则从最新开始
-     * @param limit  拉取数量
+     * @param maxId   起始消息 id（不含），为空则从最新开始
+     * @param limit   拉取数量
      * @return 消息列表（按 id 倒序）
      */
     default List<ImGroupMessageDO> selectHistoryListByUser(Long userId, Long groupId, Long maxId, Integer limit) {
-        QueryWrapperX<ImGroupMessageDO> wrapper = new QueryWrapperX<>();
-        wrapper.eq("group_id", groupId)
-                .lt(maxId != null, "id", maxId)
+        LambdaQueryWrapperX<ImGroupMessageDO> wrapper = new LambdaQueryWrapperX<>();
+        wrapper.eq(ImGroupMessageDO::getGroupId, groupId)
+                .lt(maxId != null, ImGroupMessageDO::getId, maxId)
                 .apply(MyBatisUtils.findInSet("receiver_user_ids"), userId)
-                .orderByDesc("id");
-        wrapper.limitN(limit);
-        return selectList(wrapper);
+                .orderByDesc(ImGroupMessageDO::getId);
+        return selectListLimitN(wrapper, limit);
     }
 
     default ImGroupMessageDO selectBySenderIdAndClientMessageId(Long senderId, String clientMessageId) {

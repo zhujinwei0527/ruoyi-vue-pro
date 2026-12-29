@@ -6,7 +6,10 @@ import cn.iocoder.yudao.module.mes.enums.pro.MesProWorkRecordTypeEnum;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 
 /**
@@ -17,8 +20,6 @@ import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 @TableName("mes_pro_work_record_log")
 @KeySequence("mes_pro_work_record_log_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,7 +33,7 @@ public class MesProWorkRecordLogDO extends BaseDO {
     /**
      * 用户编号
      *
-     * 关联 AdminUserDO#getId()
+     * 关联 {@link cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO#getId()}
      */
     private Long userId;
     /**

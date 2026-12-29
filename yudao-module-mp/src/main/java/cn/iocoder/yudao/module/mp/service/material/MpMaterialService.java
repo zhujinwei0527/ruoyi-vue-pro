@@ -21,9 +21,9 @@ import java.util.List;
 public interface MpMaterialService {
 
     /**
-     * 获得素材的 URL
+     * 下载素材，返回素材的 URL
      *
-     * 该 URL 来自我们自己的文件服务器存储的 URL，不是公众号存储的 URL
+     * 该 URL 来自我们自己的文件服务器存储的 URL，不是公众号存储的 URL；已下载过的素材直接返回已存储的 URL
      *
      * @param accountId 公众号账号编号
      * @param mediaId 公众号素材 id
@@ -55,11 +55,12 @@ public interface MpMaterialService {
      *
      * @param reqVO 上传请求
      * @return 图片地址
+     * @throws IOException 文件操作发生异常
      */
     String uploadNewsImage(MpMaterialUploadNewsImageReqVO reqVO) throws IOException;
 
     /**
-     * 获得素材分页
+     * 查询素材分页
      *
      * @param pageReqVO 分页请求
      * @return 素材分页
@@ -67,12 +68,12 @@ public interface MpMaterialService {
     PageResult<MpMaterialDO> getMaterialPage(MpMaterialPageReqVO pageReqVO);
 
     /**
-     * 获得素材列表
+     * 按 mediaId 查询素材列表
      *
-     * @param mediaIds 素材 mediaId 列表
+     * @param mediaIds 素材 mediaId 集合
      * @return 素材列表
      */
-    List<MpMaterialDO> getMaterialListByMediaId(Collection<String> mediaIds);
+    List<MpMaterialDO> getMaterialListByMediaIds(Collection<String> mediaIds);
 
     /**
      * 删除素材

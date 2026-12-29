@@ -56,6 +56,7 @@ import cn.iocoder.yudao.module.system.api.dept.dto.DeptRespDTO;
 import cn.iocoder.yudao.module.system.enums.common.SexEnum;
 import cn.iocoder.yudao.module.hrm.enums.recruit.candidate.HrmRecruitInterviewResultEnum;
 import javax.annotation.Resource;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -86,6 +87,7 @@ import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.distinctCount;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.filterList;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.sum;
+import static cn.iocoder.yudao.framework.common.util.number.NumberUtils.zeroIfNull;
 import static cn.iocoder.yudao.module.hrm.enums.ErrorCodeConstants.HOME_CALENDAR_DATE_RANGE_ILLEGAL;
 
 /**
@@ -152,9 +154,9 @@ public class HrmHomeServiceImpl implements HrmHomeService {
                 employee -> HrmEmployeeEntryStatusEnum.ACTIVE_STATUSES.contains(employee.getEntryStatus()));
 
         // 2. 统计本月团队人数变动
-        HrmTeamHomeStatisticsRespVO summary = new HrmTeamHomeStatisticsRespVO();
-        summary.setLeaderEmployeeId(loginEmployee == null ? null : loginEmployee.getId());
-        summary.setTeamOverview(buildTeamOverview(teamEmployees, activeTeamEmployees));
+        HrmTeamHomeStatisticsRespVO summary = new HrmTeamHomeStatisticsRespVO()
+                .setLeaderEmployeeId(loginEmployee == null ? null : loginEmployee.getId())
+                .setTeamOverview(buildTeamOverview(teamEmployees, activeTeamEmployees));
 
         // 3. 统计当前在职团队的人员结构
         summary.setTeamSurvey(buildTeamSurvey(activeTeamEmployees));
@@ -386,7 +388,7 @@ public class HrmHomeServiceImpl implements HrmHomeService {
         Map<Long, BigDecimal> deptSalaryMap = new LinkedHashMap<>();
         BigDecimal totalSalary = BigDecimal.ZERO;
         for (HrmSalaryMonthEmployeeRecordDO employeeRecord : employeeRecords) {
-            BigDecimal realPaySalary = defaultAmount(employeeRecord.getRealPaySalary());
+            BigDecimal realPaySalary = zeroIfNull(employeeRecord.getRealPaySalary());
             HrmEmployeeDO employee = employeeMap.get(employeeRecord.getEmployeeId());
             Long deptId = employee == null || employee.getDeptId() == null ? 0L : employee.getDeptId();
             deptSalaryMap.merge(deptId, realPaySalary, BigDecimal::add);
@@ -435,10 +437,6 @@ public class HrmHomeServiceImpl implements HrmHomeService {
         Map<Integer, Long> employeeStatusCountMap = employeeService.getEmployeeStatusCount(new HrmEmployeePageReqVO()
                 .setTodoType(todoType.getType()).setStatusCategory(HrmEmployeeStatusTabEnum.ACTIVE.getStatus()));
         return employeeStatusCountMap.getOrDefault(HrmEmployeeStatusTabEnum.ACTIVE.getStatus(), 0L);
-    }
-
-    private BigDecimal defaultAmount(BigDecimal amount) {
-        return amount == null ? BigDecimal.ZERO : amount;
     }
 
     private void fillSalaryDefaults(SalarySurvey survey) {
@@ -613,7 +611,8 @@ public class HrmHomeServiceImpl implements HrmHomeService {
                 .thenComparing(HrmHomeCalendarItemRespVO::getContent));
     }
 
-    private void validateDateRange(LocalDate startDate, LocalDate endDate) {
+    @VisibleForTesting
+    void validateDateRange(LocalDate startDate, LocalDate endDate) {
         if (startDate == null || endDate == null || endDate.isBefore(startDate)
                 || ChronoUnit.DAYS.between(startDate, endDate) > 370) {
             throw exception(HOME_CALENDAR_DATE_RANGE_ILLEGAL);

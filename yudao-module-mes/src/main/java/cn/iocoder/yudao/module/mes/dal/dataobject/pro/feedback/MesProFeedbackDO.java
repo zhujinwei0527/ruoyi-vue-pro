@@ -11,7 +11,10 @@ import cn.iocoder.yudao.module.mes.enums.pro.MesProFeedbackTypeEnum;
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -25,8 +28,6 @@ import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 @TableName("mes_pro_feedback")
 @KeySequence("mes_pro_feedback_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -139,13 +140,13 @@ public class MesProFeedbackDO extends BaseDO {
     /**
      * 报工用户编号
      *
-     * 关联 AdminUserDO#getId()
+     * 关联 {@link cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO#getId()}
      */
     private Long feedbackUserId;
     /**
      * 审核用户编号
      *
-     * 关联 AdminUserDO#getId()
+     * 关联 {@link cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO#getId()}
      */
     private Long approveUserId;
     /**

@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import java.time.LocalDateTime;
 
@@ -18,7 +17,6 @@ import java.time.LocalDateTime;
 @TableName(value = "promotion_discount_product", autoResultMap = true)
 @KeySequence("promotion_discount_product_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。
 @Data
-@EqualsAndHashCode(callSuper = true)
 public class DiscountProductDO extends BaseDO {
 
     /**
@@ -37,13 +35,13 @@ public class DiscountProductDO extends BaseDO {
     /**
      * 商品 SPU 编号
      *
-     * 关联 ProductSpuDO 的 id 编号
+     * 关联 {@link cn.iocoder.yudao.module.product.dal.dataobject.spu.ProductSpuDO#getId()}
      */
     private Long spuId;
     /**
      * 商品 SKU 编号
      *
-     * 关联 ProductSkuDO 的 id 编号
+     * 关联 {@link cn.iocoder.yudao.module.product.dal.dataobject.sku.ProductSkuDO#getId()}
      */
     private Long skuId;
 

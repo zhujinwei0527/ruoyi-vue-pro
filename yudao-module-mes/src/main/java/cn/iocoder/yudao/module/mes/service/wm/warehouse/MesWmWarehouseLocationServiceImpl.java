@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.mes.service.wm.warehouse;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
@@ -13,6 +14,7 @@ import cn.iocoder.yudao.module.mes.enums.wm.BarcodeBizTypeEnum;
 import cn.iocoder.yudao.module.mes.service.md.workstation.MesMdWorkstationService;
 import cn.iocoder.yudao.module.mes.service.wm.barcode.MesWmBarcodeService;
 import cn.iocoder.yudao.module.mes.service.wm.materialstock.MesWmMaterialStockService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -38,12 +40,12 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
     @Resource
     private MesWmWarehouseAreaService areaService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesMdWorkstationService workstationService;
     @Resource
     private MesWmMaterialStockService materialStockService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmWarehouseService warehouseService;
     @Resource
     private MesWmBarcodeService barcodeService;
@@ -79,7 +81,11 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
         locationMapper.updateById(updateObj);
     }
 
-    private void validateWarehouseLocationSaveData(MesWmWarehouseLocationSaveReqVO reqVO) {
+    /**
+     * 校验库区的保存数据：仓库存在，编码、名称在同一仓库下唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseLocationSaveData(MesWmWarehouseLocationSaveReqVO reqVO) {
         // 校验仓库存在
         warehouseService.validateWarehouseExists(reqVO.getWarehouseId());
         // 校验编码唯一
@@ -88,7 +94,11 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
         validateWarehouseLocationNameUnique(reqVO.getId(), reqVO.getWarehouseId(), reqVO.getName());
     }
 
-    private void validateNotVirtual(String code) {
+    /**
+     * 校验不是系统预置的虚拟线边库区
+     */
+    @VisibleForTesting
+    void validateNotVirtual(String code) {
         if (MesWmWarehouseLocationDO.WIP_VIRTUAL_LOCATION.equals(code)) {
             throw exception(WM_WAREHOUSE_LOCATION_IS_VIRTUAL);
         }
@@ -126,7 +136,11 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
         return location;
     }
 
-    private void validateWarehouseLocationCodeUnique(Long id, Long warehouseId, String code) {
+    /**
+     * 校验库区编码在同一仓库下唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseLocationCodeUnique(Long id, Long warehouseId, String code) {
         MesWmWarehouseLocationDO location = locationMapper.selectByCode(warehouseId, code);
         if (location == null) {
             return;
@@ -136,7 +150,11 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
         }
     }
 
-    private void validateWarehouseLocationNameUnique(Long id, Long warehouseId, String name) {
+    /**
+     * 校验库区名称在同一仓库下唯一
+     */
+    @VisibleForTesting
+    void validateWarehouseLocationNameUnique(Long id, Long warehouseId, String name) {
         MesWmWarehouseLocationDO location = locationMapper.selectByName(warehouseId, name);
         if (location == null) {
             return;
@@ -157,8 +175,8 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
     }
 
     @Override
-    public List<MesWmWarehouseLocationDO> getWarehouseLocationList(Long warehouseId) {
-        return locationMapper.selectSimpleList(warehouseId);
+    public List<MesWmWarehouseLocationDO> getWarehouseLocationListByWarehouseId(Long warehouseId) {
+        return locationMapper.selectListByWarehouseId(warehouseId);
     }
 
     @Override
@@ -166,7 +184,7 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
         if (CollUtil.isEmpty(ids)) {
             return Collections.emptyList();
         }
-        return locationMapper.selectListByIds(ids);
+        return locationMapper.selectByIds(ids);
     }
 
     @Override
@@ -186,7 +204,7 @@ public class MesWmWarehouseLocationServiceImpl implements MesWmWarehouseLocation
         if (MesWmWarehouseLocationDO.WIP_VIRTUAL_LOCATION.equals(code)) {
             // 2.1 先确保虚拟仓库存在（getWarehouseByCode 会级联创建仓库）
             MesWmWarehouseDO warehouse = warehouseService.getWarehouseByCode(MesWmWarehouseDO.WIP_VIRTUAL_WAREHOUSE);
-            cn.hutool.core.lang.Assert.notNull(warehouse, "虚拟仓库必须存在");
+            Assert.notNull(warehouse, "虚拟仓库必须存在");
             // 2.2 自动初始化
             MesWmWarehouseLocationDO newLocation = MesWmWarehouseLocationDO.builder()
                     .warehouseId(warehouse.getId()).code(code).name("虚拟线边库区")

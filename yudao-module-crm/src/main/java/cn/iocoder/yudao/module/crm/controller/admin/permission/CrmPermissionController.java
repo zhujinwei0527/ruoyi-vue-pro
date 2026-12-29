@@ -2,7 +2,6 @@ package cn.iocoder.yudao.module.crm.controller.admin.permission;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
-import cn.iocoder.yudao.framework.common.util.collection.CollectionUtils;
 import cn.iocoder.yudao.framework.common.util.collection.MapUtils;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.crm.controller.admin.permission.vo.CrmPermissionRespVO;
@@ -24,7 +23,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
 import javax.validation.Valid;
@@ -56,14 +62,14 @@ public class CrmPermissionController {
     private PostApi postApi;
 
     @PostMapping("/create")
-    @Operation(summary = "创建数据权限")
-    public CommonResult<Boolean> create(@Valid @RequestBody CrmPermissionSaveReqVO reqVO) {
+    @Operation(summary = "新增数据权限")
+    public CommonResult<Boolean> createPermission(@Valid @RequestBody CrmPermissionSaveReqVO reqVO) {
         permissionService.createPermission(reqVO, getLoginUserId());
         return success(true);
     }
 
     @PutMapping("/update")
-    @Operation(summary = "编辑数据权限")
+    @Operation(summary = "更新数据权限")
     @CrmPermission(bizTypeValue = "#updateReqVO.bizType", bizId = "#updateReqVO.bizId"
             , level = CrmPermissionLevelEnum.OWNER)
     public CommonResult<Boolean> updatePermission(@Valid @RequestBody CrmPermissionUpdateReqVO updateReqVO) {
@@ -71,11 +77,11 @@ public class CrmPermissionController {
         return success(true);
     }
 
-    @DeleteMapping("/delete")
-    @Operation(summary = "删除数据权限")
-    @Parameter(name = "ids", description = "数据权限编号", required = true, example = "1024")
-    public CommonResult<Boolean> deletePermission(@RequestParam("ids") Collection<Long> ids) {
-        permissionService.deletePermissionBatch(ids, getLoginUserId());
+    @DeleteMapping("/delete-list")
+    @Operation(summary = "批量删除数据权限")
+    @Parameter(name = "ids", description = "数据权限编号数组", required = true, example = "1024,2048")
+    public CommonResult<Boolean> deletePermissionList(@RequestParam("ids") Collection<Long> ids) {
+        permissionService.deletePermissionList(ids, getLoginUserId());
         return success(true);
     }
 
@@ -88,9 +94,9 @@ public class CrmPermissionController {
     }
 
     @GetMapping("/list")
-    @Operation(summary = "获得数据权限列表")
+    @Operation(summary = "查询数据权限列表")
     @Parameters({
-            @Parameter(name = "bizType", description = "CRM 类型", required = true, example = "2"),
+            @Parameter(name = "bizType", description = "CRM 类型，参见 CrmBizTypeEnum 枚举", required = true, example = "2"),
             @Parameter(name = "bizId", description = "CRM 类型数据编号", required = true, example = "1024")
     })
     public CommonResult<List<CrmPermissionRespVO>> getPermissionList(@RequestParam("bizType") Integer bizType,
@@ -108,19 +114,17 @@ public class CrmPermissionController {
                 convertSetByFlatMap(userMap.values(), AdminUserRespDTO::getPostIds,
                         item -> item != null ? item.stream() : Stream.empty()));
         // 拼接数据
-        return success(CollectionUtils.convertList(BeanUtils.toBean(permissions, CrmPermissionRespVO.class), item -> {
-            findAndThen(userMap, item.getUserId(), user -> {
-                item.setNickname(user.getNickname());
-                findAndThen(deptMap, user.getDeptId(), deptRespDTO -> item.setDeptName(deptRespDTO.getName()));
-                if (CollUtil.isEmpty(user.getPostIds())) {
-                    item.setPostNames(Collections.emptySet());
-                    return;
-                }
-                List<PostRespDTO> postList = MapUtils.getList(Multimaps.forMap(postMap), user.getPostIds());
-                item.setPostNames(CollectionUtils.convertSet(postList, PostRespDTO::getName));
-            });
-            return item;
-        }));
+        return success(BeanUtils.toBean(permissions, CrmPermissionRespVO.class, item ->
+                findAndThen(userMap, item.getUserId(), user -> {
+                    item.setNickname(user.getNickname());
+                    findAndThen(deptMap, user.getDeptId(), deptRespDTO -> item.setDeptName(deptRespDTO.getName()));
+                    if (CollUtil.isEmpty(user.getPostIds())) {
+                        item.setPostNames(Collections.emptySet());
+                        return;
+                    }
+                    List<PostRespDTO> postList = MapUtils.getList(Multimaps.forMap(postMap), user.getPostIds());
+                    item.setPostNames(convertSet(postList, PostRespDTO::getName));
+                })));
     }
 
 }

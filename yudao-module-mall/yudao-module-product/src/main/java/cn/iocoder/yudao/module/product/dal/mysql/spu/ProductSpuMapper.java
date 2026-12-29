@@ -12,11 +12,20 @@ import cn.iocoder.yudao.module.product.enums.ProductConstants;
 import cn.iocoder.yudao.module.product.enums.spu.ProductSpuStatusEnum;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Result;
+import org.apache.ibatis.annotations.Results;
+import org.apache.ibatis.annotations.Select;
 
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * 商品 SPU Mapper
+ *
+ * @author 芋道源码
+ */
 @Mapper
 public interface ProductSpuMapper extends BaseMapperX<ProductSpuDO> {
 
@@ -32,10 +41,10 @@ public interface ProductSpuMapper extends BaseMapperX<ProductSpuDO> {
     ProductSpuDO selectByIdIncludeDeleted(@Param("id") Long id);
 
     /**
-     * 获取商品 SPU 分页列表数据
+     * 查询商品 SPU 分页，提供给管理后台使用
      *
      * @param reqVO 分页请求参数
-     * @return 商品 SPU 分页列表数据
+     * @return 商品 SPU 分页
      */
     default PageResult<ProductSpuDO> selectPage(ProductSpuPageReqVO reqVO) {
         Integer tabType = reqVO.getTabType();
@@ -64,7 +73,7 @@ public interface ProductSpuMapper extends BaseMapperX<ProductSpuDO> {
     }
 
     /**
-     * 获得商品 SPU 分页，提供给用户 App 使用
+     * 查询商品 SPU 分页，提供给用户 App 使用
      */
     default PageResult<ProductSpuDO> selectPage(AppProductSpuPageReqVO pageReqVO, Set<Long> categoryIds) {
         LambdaQueryWrapperX<ProductSpuDO> query = new LambdaQueryWrapperX<ProductSpuDO>()
@@ -99,20 +108,20 @@ public interface ProductSpuMapper extends BaseMapperX<ProductSpuDO> {
      * @param incrCount 增加的库存数量
      */
     default void updateStock(Long id, Integer incrCount) {
-        // 拼接 SQL
         if (incrCount == 0) {
             return;
         }
-        String sql;
+        // 库存与销量反向变动：增加库存时减少销量，扣减库存时增加销量
+        LambdaUpdateWrapper<ProductSpuDO> updateWrapper = new LambdaUpdateWrapper<ProductSpuDO>();
         if (incrCount > 0) {
-            sql = " stock = stock + " + incrCount + ", sales_count = sales_count - " + incrCount;
+            updateWrapper.setIncrBy(ProductSpuDO::getStock, incrCount)
+                    .setDecrBy(ProductSpuDO::getSalesCount, incrCount);
         } else {
-            sql = " stock = stock - " + Math.abs(incrCount) + ", sales_count = sales_count + " + Math.abs(incrCount);
+            updateWrapper.setDecrBy(ProductSpuDO::getStock, Math.abs(incrCount))
+                    .setIncrBy(ProductSpuDO::getSalesCount, Math.abs(incrCount));
         }
         // 执行更新
-        LambdaUpdateWrapper<ProductSpuDO> updateWrapper = new LambdaUpdateWrapper<ProductSpuDO>()
-                .setSql(sql)
-                .eq(ProductSpuDO::getId, id);
+        updateWrapper.eq(ProductSpuDO::getId, id);
         update(null, updateWrapper);
     }
 
@@ -169,9 +178,9 @@ public interface ProductSpuMapper extends BaseMapperX<ProductSpuDO> {
      * @param id        商品 SPU 编号
      * @param incrCount 增加的数量
      */
-    default void updateBrowseCount(Long id, int incrCount) {
+    default void updateBrowseCountIncr(Long id, int incrCount) {
         LambdaUpdateWrapper<ProductSpuDO> updateWrapper = new LambdaUpdateWrapper<ProductSpuDO>()
-                .setSql(" browse_count = browse_count +" + incrCount)
+                .setIncrBy(ProductSpuDO::getBrowseCount, incrCount)
                 .eq(ProductSpuDO::getId, id);
         update(null, updateWrapper);
     }

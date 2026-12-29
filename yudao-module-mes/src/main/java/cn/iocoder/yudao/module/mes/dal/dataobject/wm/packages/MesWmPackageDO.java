@@ -6,7 +6,10 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.md.unitmeasure.MesMdUnitMeasur
 import com.baomidou.mybatisplus.annotation.KeySequence;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -20,8 +23,6 @@ import cn.iocoder.yudao.module.mes.enums.DictTypeConstants;
 @TableName("mes_wm_package")
 @KeySequence("mes_wm_package_seq")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -29,6 +30,9 @@ public class MesWmPackageDO extends BaseDO {
 
     public static final Long PARENT_ID_ROOT = 0L;
 
+    /**
+     * 编号
+     */
     @TableId
     private Long id;
     /**
@@ -92,7 +96,7 @@ public class MesWmPackageDO extends BaseDO {
     /**
      * 检查员用户 ID
      *
-     * 关联 AdminUserDO 的 id
+     * 关联 {@link cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO#getId()}
      */
     private Long inspectorUserId;
     /**

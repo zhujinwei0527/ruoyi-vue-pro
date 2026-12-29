@@ -13,6 +13,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.pro.workorder.MesProWorkOrderD
 import cn.iocoder.yudao.module.mes.dal.mysql.pro.workorder.MesProWorkOrderBomMapper;
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdItemService;
 import cn.iocoder.yudao.module.mes.service.md.item.MesMdProductBomService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -81,16 +82,23 @@ public class MesProWorkOrderBomServiceImpl implements MesProWorkOrderBomService 
         workOrderBomMapper.deleteById(id);
     }
 
-    private void validateWorkOrderBomExists(Long id) {
+    /**
+     * 校验工单 BOM 存在
+     */
+    @VisibleForTesting
+    void validateWorkOrderBomExists(Long id) {
         if (workOrderBomMapper.selectById(id) == null) {
             throw exception(PRO_WORK_ORDER_BOM_NOT_EXISTS);
         }
     }
 
-    private void validateWorkOrderBomSaveData(MesProWorkOrderBomSaveReqVO reqVO) {
+    /**
+     * 校验工单 BOM 的保存数据：工单、物料存在，且物料属于工单产品的 BOM
+     */
+    @VisibleForTesting
+    void validateWorkOrderBomSaveData(MesProWorkOrderBomSaveReqVO reqVO) {
         // 校验工单存在
         MesProWorkOrderDO workOrder = workOrderService.validateWorkOrderExists(reqVO.getWorkOrderId());
-        // DONE @AI：增加注释
         // 校验物料存在
         itemService.validateItemExists(reqVO.getItemId());
         // 校验物料属于产品 BOM

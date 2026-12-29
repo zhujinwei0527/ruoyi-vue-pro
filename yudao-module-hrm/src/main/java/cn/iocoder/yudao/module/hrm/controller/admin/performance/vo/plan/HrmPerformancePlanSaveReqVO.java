@@ -61,7 +61,7 @@ public class HrmPerformancePlanSaveReqVO {
     @Size(max = 50, message = "计划名称不能超过 50 个字符")
     private String name;
 
-    @Schema(description = "考核周期类型", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    @Schema(description = "考核周期类型，参见 HrmPerformanceCycleTypeEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @NotNull(message = "考核周期类型不能为空")
     @InEnum(value = HrmPerformanceCycleTypeEnum.class, message = "考核周期类型必须是 {value}")
     private Integer cycleType;
@@ -70,7 +70,7 @@ public class HrmPerformancePlanSaveReqVO {
     @Size(max = 255, message = "考核周期不能超过 255 个字符")
     private String cycle;
 
-    @Schema(description = "季度", example = "3")
+    @Schema(description = "季度，参见 HrmPerformanceQuarterEnum 枚举", example = "3")
     @InEnum(value = HrmPerformanceQuarterEnum.class, message = "季度必须是 {value}")
     private Integer quarter;
 
@@ -99,7 +99,7 @@ public class HrmPerformancePlanSaveReqVO {
     @NotNull(message = "考核配置不能为空")
     private AssessmentConfig assessmentConfig;
 
-    @Schema(description = "指标设置类型", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    @Schema(description = "指标设置类型，参见 HrmPerformanceQuotaSettingTypeEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @NotNull(message = "指标设置类型不能为空")
     @InEnum(value = HrmPerformanceQuotaSettingTypeEnum.class, message = "指标设置类型必须是 {value}")
     private Integer quotaSettingType;
@@ -139,7 +139,7 @@ public class HrmPerformancePlanSaveReqVO {
     @NotNull(message = "申诉超期天数不能为空")
     private Integer appealTimeoutDays;
 
-    @Schema(description = "申诉超期处理方式", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    @Schema(description = "申诉超期处理方式，参见 HrmPerformanceAppealTimeoutActionEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @InEnum(HrmPerformanceAppealTimeoutActionEnum.class)
     @NotNull(message = "申诉超期处理方式不能为空")
     private Integer appealTimeoutAction;
@@ -195,8 +195,8 @@ public class HrmPerformancePlanSaveReqVO {
         private Integer type;
 
         @Schema(description = "上级或部门层级", example = "1")
-        @Min(value = 1, message = "处理人层级不能小于 1")
-        @Max(value = 10, message = "处理人层级不能大于 10")
+        @Min(value = HrmPerformanceRaterTypeEnum.MIN_LEVEL, message = "处理人层级不能小于 1")
+        @Max(value = HrmPerformanceRaterTypeEnum.MAX_LEVEL, message = "处理人层级不能大于 10")
         private Integer level;
 
         @Schema(description = "指定处理员工编号", example = "1024")

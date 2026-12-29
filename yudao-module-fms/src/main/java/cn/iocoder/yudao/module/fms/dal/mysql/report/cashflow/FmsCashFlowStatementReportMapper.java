@@ -17,7 +17,7 @@ import java.util.List;
 @Mapper
 public interface FmsCashFlowStatementReportMapper extends BaseMapperX<FmsCashFlowStatementReportDO> {
 
-    default List<FmsCashFlowStatementReportDO> selectListByPeriod(Long accountSetId,
+    default List<FmsCashFlowStatementReportDO> selectListByAccountSetIdAndFromPeriodAndToPeriodAndType(Long accountSetId,
                                                                   Integer fromPeriod, Integer toPeriod, Integer type) {
         return selectList(new LambdaQueryWrapperX<FmsCashFlowStatementReportDO>()
                 .eq(FmsCashFlowStatementReportDO::getAccountSetId, accountSetId)
@@ -28,7 +28,7 @@ public interface FmsCashFlowStatementReportMapper extends BaseMapperX<FmsCashFlo
                 .orderByAsc(FmsCashFlowStatementReportDO::getId));
     }
 
-    default List<FmsCashFlowStatementReportDO> selectListByIdsAndPeriod(List<Long> ids,
+    default List<FmsCashFlowStatementReportDO> selectListByIdsAndAccountSetIdAndFromPeriodAndToPeriodAndType(List<Long> ids,
             Long accountSetId, Integer fromPeriod, Integer toPeriod, Integer type) {
         return selectList(new LambdaQueryWrapperX<FmsCashFlowStatementReportDO>()
                 .in(FmsCashFlowStatementReportDO::getId, ids)
@@ -38,7 +38,13 @@ public interface FmsCashFlowStatementReportMapper extends BaseMapperX<FmsCashFlo
                 .eq(FmsCashFlowStatementReportDO::getType, type));
     }
 
-    default void clearAdjustedAmounts(Long accountSetId, Integer fromPeriod, Integer toPeriod, Integer type) {
+    /**
+     * 把指定账套、开始期间、结束期间、期间类型的现金流量表各项目的本期金额、本年累计金额置为 0
+     *
+     * 金额为 0 表示没有人工调整，下次查询重新按公式计算
+     */
+    default void updateListCurrentAmountAndYearAmountToZeroByAccountSetIdAndFromPeriodAndToPeriodAndType(
+            Long accountSetId, Integer fromPeriod, Integer toPeriod, Integer type) {
         update(new FmsCashFlowStatementReportDO(),
                 new LambdaUpdateWrapper<FmsCashFlowStatementReportDO>()
                         .eq(FmsCashFlowStatementReportDO::getAccountSetId, accountSetId)

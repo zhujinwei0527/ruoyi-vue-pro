@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.wm.stocktaking.plan.MesWmStock
 import cn.iocoder.yudao.module.mes.dal.dataobject.wm.stocktaking.plan.MesWmStockTakingPlanParamDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.stocktaking.plan.MesWmStockTakingPlanMapper;
 import cn.iocoder.yudao.module.mes.enums.wm.MesWmStockTakingTypeEnum;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -122,7 +123,11 @@ public class MesWmStockTakingPlanServiceImpl implements MesWmStockTakingPlanServ
         return stockTakingPlanMapper.selectPage(pageReqVO);
     }
 
-    private void validatePlanCodeUnique(Long id, String code) {
+    /**
+     * 校验盘点方案编码唯一
+     */
+    @VisibleForTesting
+    void validatePlanCodeUnique(Long id, String code) {
         MesWmStockTakingPlanDO plan = stockTakingPlanMapper.selectByCode(code);
         if (plan == null) {
             return;
@@ -135,21 +140,29 @@ public class MesWmStockTakingPlanServiceImpl implements MesWmStockTakingPlanServ
     @Override
     public MesWmStockTakingPlanDO validateStockTakingPlanEnabled(Long id) {
         MesWmStockTakingPlanDO plan = validateStockTakingPlanExists(id);
-        if (!CommonStatusEnum.isEnable(plan.getStatus())) {
+        if (CommonStatusEnum.isDisable(plan.getStatus())) {
             throw exception(WM_STOCK_TAKING_PLAN_NOT_ENABLED);
         }
         return plan;
     }
 
-    private MesWmStockTakingPlanDO validatePlanEditable(Long id) {
+    /**
+     * 校验盘点方案存在，且为禁用状态（启用后不可修改）
+     */
+    @VisibleForTesting
+    MesWmStockTakingPlanDO validatePlanEditable(Long id) {
         MesWmStockTakingPlanDO plan = validateStockTakingPlanExists(id);
-        if (!CommonStatusEnum.isDisable(plan.getStatus())) {
+        if (CommonStatusEnum.isEnable(plan.getStatus())) {
             throw exception(WM_STOCK_TAKING_PLAN_NOT_DISABLED);
         }
         return plan;
     }
 
-    private void validatePlanSaveData(MesWmStockTakingPlanSaveReqVO saveReqVO) {
+    /**
+     * 校验盘点方案的保存数据：编码唯一；动态盘点必须有合法的起止时间，其它类型把起止时间清空
+     */
+    @VisibleForTesting
+    void validatePlanSaveData(MesWmStockTakingPlanSaveReqVO saveReqVO) {
         // 校验 code 的唯一性
         validatePlanCodeUnique(saveReqVO.getId(), saveReqVO.getCode());
 

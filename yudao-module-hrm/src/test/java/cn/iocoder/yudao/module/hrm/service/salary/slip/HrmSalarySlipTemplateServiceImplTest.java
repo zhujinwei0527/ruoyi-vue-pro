@@ -34,6 +34,7 @@ import java.util.Objects;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.randomPojo;
 import static cn.iocoder.yudao.module.hrm.enums.ErrorCodeConstants.SALARY_DATA_ILLEGAL;
+import static cn.iocoder.yudao.module.hrm.enums.ErrorCodeConstants.SALARY_SLIP_TEMPLATE_NOT_EXISTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -51,6 +52,7 @@ import static org.mockito.Mockito.when;
 public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
 
     private static final Long TENANT_ID = 2L;
+    private static final Long OTHER_TENANT_ID = 3L;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class TenantTestConfiguration {
@@ -104,10 +106,11 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long templateId = salarySlipTemplateService.createSalarySlipTemplate(reqVO);
-
         // 断言
         assertNotNull(templateId);
         HrmSalarySlipTemplateDO template = salarySlipTemplateService.getSalarySlipTemplate(templateId);
+        // 新增时不传租户编号，由租户拦截器按当前租户填充
+        assertEquals(TENANT_ID, template.getTenantId());
         assertEquals("研发工资条", template.getName());
         assertFalse(template.getHideEmpty());
         assertFalse(template.getDefaultStatus());
@@ -138,7 +141,6 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         salarySlipTemplateService.updateSalarySlipTemplate(reqVO);
-
         // 断言
         HrmSalarySlipTemplateDO template =
                 salarySlipTemplateService.getSalarySlipTemplate(templateId);
@@ -162,7 +164,6 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         salarySlipTemplateService.deleteSalarySlipTemplate(templateId);
-
         // 断言
         assertNull(salarySlipTemplateMapper.selectById(templateId));
     }
@@ -173,6 +174,7 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
         HrmSalarySlipTemplateDO template = randomPojo(HrmSalarySlipTemplateDO.class, o -> {
             o.setId(null).setName("默认工资条模板").setHideEmpty(false).setDefaultStatus(true);
             o.setOptions(Collections.emptyList());
+            o.setTenantId(TENANT_ID);
         });
         salarySlipTemplateMapper.insert(template);
 
@@ -197,7 +199,6 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         Long templateId = salarySlipTemplateService.createSalarySlipTemplate(reqVO);
-
         // 断言
         HrmSalarySlipTemplateDO template = salarySlipTemplateMapper.selectById(templateId);
         assertEquals(2, template.getOptions().size());
@@ -258,8 +259,10 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
         HrmSalarySlipTemplateDO defaultTemplate = randomPojo(HrmSalarySlipTemplateDO.class, o -> {
             o.setId(null).setName("默认工资条模板").setHideEmpty(false).setDefaultStatus(true);
             o.setOptions(Collections.emptyList());
+            o.setTenantId(TENANT_ID);
         });
         salarySlipTemplateMapper.insert(defaultTemplate);
+        // mock 方法
         when(salaryOptionService.getSalaryOptionList(false)).thenReturn(Arrays.asList(
                 createSalaryOption(HrmSalaryOptionCodeEnum.EXPECTED_PAY.getCode(), 210, "应发工资"),
                 createSalaryOption(HrmSalaryOptionCodeEnum.PERSONAL_TAX.getCode(), 230, "个人所得税"),
@@ -271,7 +274,6 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
         HrmSalarySlipTemplateDO template = salarySlipTemplateService.getSalarySlipTemplateList().stream()
                 .filter(item -> Boolean.TRUE.equals(item.getDefaultStatus()))
                 .findFirst().orElseThrow(AssertionError::new);
-
         // 断言
         assertEquals(2, template.getOptions().size());
         assertEquals("基本项", template.getOptions().get(0).getName());
@@ -286,37 +288,105 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
         HrmSalarySlipTemplateDO globalDefaultTemplate = randomPojo(HrmSalarySlipTemplateDO.class, o -> {
             o.setId(null).setName("平台默认工资条模板").setHideEmpty(false).setDefaultStatus(true);
             o.setOptions(Collections.emptyList());
+            o.setTenantId(TenantUtils.GLOBAL_TENANT_ID);
         });
         TenantUtils.executeIgnore(() -> salarySlipTemplateMapper.insert(globalDefaultTemplate));
         HrmSalarySlipTemplateDO tenantTemplate = randomPojo(HrmSalarySlipTemplateDO.class, o -> {
             o.setId(null).setName("租户自定义工资条模板").setHideEmpty(false).setDefaultStatus(false);
             o.setOptions(Collections.emptyList());
+            o.setTenantId(TENANT_ID);
         });
         salarySlipTemplateMapper.insert(tenantTemplate);
+        // mock 方法
         when(salaryOptionService.getSalaryOptionList(false)).thenReturn(Collections.emptyList());
 
         // 调用
         List<HrmSalarySlipTemplateDO> templates =
                 salarySlipTemplateService.getSalarySlipTemplateList();
-
         // 断言：普通查询被租户隔离，但 Service 可只读回退平台默认模板
         assertNull(salarySlipTemplateMapper.selectById(globalDefaultTemplate.getId()));
-        assertEquals(globalDefaultTemplate.getId(),
-                TenantUtils.executeIgnore(salarySlipTemplateMapper::selectGlobalDefaultTemplate).getId());
+        HrmSalarySlipTemplateDO dbGlobalDefaultTemplate =
+                TenantUtils.executeIgnore(salarySlipTemplateMapper::selectGlobalDefaultTemplate);
+        assertEquals(globalDefaultTemplate.getId(), dbGlobalDefaultTemplate.getId());
+        assertEquals(TenantUtils.GLOBAL_TENANT_ID, dbGlobalDefaultTemplate.getTenantId());
         assertEquals(globalDefaultTemplate.getId(), salarySlipTemplateService
                 .getSalarySlipTemplate(globalDefaultTemplate.getId()).getId());
         assertEquals(2, templates.size());
         assertEquals(globalDefaultTemplate.getId(), templates.get(0).getId());
         assertEquals(tenantTemplate.getId(), templates.get(1).getId());
+        assertEquals(TENANT_ID, templates.get(1).getTenantId());
+
+        // 调用，并断言：平台默认模板只读，租户不能修改、删除
+        HrmSalarySlipTemplateSaveReqVO updateReqVO = randomPojo(HrmSalarySlipTemplateSaveReqVO.class, o -> {
+            o.setId(globalDefaultTemplate.getId());
+            o.setName("租户改写的默认模板");
+            o.setOptions(Collections.singletonList(createTemplateOption("基本工资", 10101, 1)));
+        });
+
+        // 调用，并断言异常
+        assertServiceException(() -> salarySlipTemplateService.updateSalarySlipTemplate(updateReqVO),
+                SALARY_DATA_ILLEGAL);
+        assertServiceException(() -> salarySlipTemplateService.deleteSalarySlipTemplate(globalDefaultTemplate.getId()),
+                SALARY_DATA_ILLEGAL);
+        // 断言
+        HrmSalarySlipTemplateDO dbTemplate = TenantUtils.executeIgnore(
+                () -> salarySlipTemplateMapper.selectById(globalDefaultTemplate.getId()));
+        assertEquals("平台默认工资条模板", dbTemplate.getName());
+        assertEquals(TenantUtils.GLOBAL_TENANT_ID, dbTemplate.getTenantId());
+    }
+
+    @Test
+    public void testSalarySlipTemplate_otherTenantIsolated() {
+        // mock 数据：其它租户的自定义模板、默认模板，按其它租户的上下文新增
+        HrmSalarySlipTemplateDO otherTemplate = randomPojo(HrmSalarySlipTemplateDO.class, o -> {
+            o.setId(null).setName("其它租户工资条模板").setHideEmpty(false).setDefaultStatus(false);
+            o.setOptions(Collections.emptyList());
+            o.setTenantId(null);
+        });
+        HrmSalarySlipTemplateDO otherDefaultTemplate = randomPojo(HrmSalarySlipTemplateDO.class, o -> {
+            o.setId(null).setName("其它租户默认工资条模板").setHideEmpty(false).setDefaultStatus(true);
+            o.setOptions(Collections.emptyList());
+            o.setTenantId(null);
+        });
+        TenantUtils.execute(OTHER_TENANT_ID, () -> salarySlipTemplateMapper.insert(otherTemplate));
+        TenantUtils.execute(OTHER_TENANT_ID, () -> salarySlipTemplateMapper.insert(otherDefaultTemplate));
+        // mock 方法
+        when(salaryOptionService.getSalaryOptionList(false)).thenReturn(Collections.emptyList());
+
+        // 调用，并断言：当前租户读不到，也不会把其它租户的默认模板当作平台默认模板
+        assertNull(salarySlipTemplateMapper.selectById(otherTemplate.getId()));
+        assertNull(salarySlipTemplateService.getSalarySlipTemplate(otherTemplate.getId()));
+        assertNull(salarySlipTemplateService.getSalarySlipTemplate(otherDefaultTemplate.getId()));
+        assertNull(TenantUtils.executeIgnore(salarySlipTemplateMapper::selectGlobalDefaultTemplate));
+        assertTrue(salarySlipTemplateService.getSalarySlipTemplateList().isEmpty());
+
+        // 调用，并断言：当前租户不能修改、删除
+        HrmSalarySlipTemplateSaveReqVO updateReqVO = randomPojo(HrmSalarySlipTemplateSaveReqVO.class, o -> {
+            o.setId(otherTemplate.getId());
+            o.setName("当前租户改写的模板");
+            o.setOptions(Collections.singletonList(createTemplateOption("基本工资", 10101, 1)));
+        });
+
+        // 调用，并断言异常
+        assertServiceException(() -> salarySlipTemplateService.updateSalarySlipTemplate(updateReqVO),
+                SALARY_SLIP_TEMPLATE_NOT_EXISTS);
+        assertServiceException(() -> salarySlipTemplateService.deleteSalarySlipTemplate(otherTemplate.getId()),
+                SALARY_SLIP_TEMPLATE_NOT_EXISTS);
+        // 断言：其它租户的数据不变
+        HrmSalarySlipTemplateDO dbTemplate = TenantUtils.executeIgnore(
+                () -> salarySlipTemplateMapper.selectById(otherTemplate.getId()));
+        assertEquals("其它租户工资条模板", dbTemplate.getName());
+        assertEquals(OTHER_TENANT_ID, dbTemplate.getTenantId());
     }
 
     @Test
     public void testGetSalarySlipTemplate_customAppendUnclassifiedOptions() {
-        // mock 数据
+        // mock 方法
         when(salaryOptionService.getSalaryOptionList(false)).thenReturn(Arrays.asList(
                 createSalaryOption(10101, 10, "基本工资"),
                 createSalaryOption(10102, 10, "岗位工资"),
                 createSalaryOption(HrmSalaryOptionCodeEnum.REAL_PAY.getCode(), 240, "实发工资")));
+        // mock 数据
         HrmSalarySlipTemplateSaveReqVO reqVO = randomPojo(HrmSalarySlipTemplateSaveReqVO.class, o -> {
             o.setId(null);
             o.setName("自定义工资条");
@@ -327,7 +397,6 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
 
         // 调用
         HrmSalarySlipTemplateDO template = salarySlipTemplateService.getSalarySlipTemplate(templateId);
-
         // 断言
         HrmSalarySlipTemplateDO.Option unclassifiedOption = template.getOptions().stream()
                 .filter(option -> Objects.equals(option.getName(), "未分类科目"))
@@ -335,8 +404,6 @@ public class HrmSalarySlipTemplateServiceImplTest extends BaseDbUnitTest {
         assertEquals(1, unclassifiedOption.getChildren().size());
         assertEquals(Integer.valueOf(10102), unclassifiedOption.getChildren().get(0).getCode());
     }
-
-    // ========== 随机对象 ==========
 
     private HrmSalaryOptionDO createSalaryOption(Integer code, Integer parentCode, String name) {
         return HrmSalaryOptionDO.builder().code(code).parentCode(parentCode).name(name).build();

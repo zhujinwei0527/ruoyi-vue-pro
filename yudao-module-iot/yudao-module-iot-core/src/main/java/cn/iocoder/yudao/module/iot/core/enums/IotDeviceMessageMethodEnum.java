@@ -67,6 +67,19 @@ public enum IotDeviceMessageMethodEnum implements ArrayValuable<String> {
     OTA_UPGRADE("thing.ota.upgrade", "OTA 固件信息推送", false),
     OTA_PROGRESS("thing.ota.progress", "OTA 升级进度上报", true),
 
+    // ========== 设备影子 ==========
+
+    SHADOW_UPDATE("thing.shadow.update", "设备影子更新", true),
+
+    // ========== 透传 ==========
+
+    RAW_POST("thing.raw.post", "透传上报", true), // 只能由网关的 raw 入口创建
+    RAW_PUSH("thing.raw.push", "透传下发", false),
+
+    // ========== 消息转发 ==========
+
+    MESSAGE_FORWARD("thing.message.forward", "消息转发", false), // 数据流转「转发到设备」「转发到 Topic」使用
+
     ;
 
     public static final String[] ARRAYS = Arrays.stream(values()).map(IotDeviceMessageMethodEnum::getMethod)
@@ -77,13 +90,22 @@ public enum IotDeviceMessageMethodEnum implements ArrayValuable<String> {
      */
     public static final Set<String> REPLY_DISABLED = SetUtils.asSet(
             STATE_UPDATE.getMethod(),
-            OTA_PROGRESS.getMethod() // 参考阿里云，OTA 升级进度上报，不进行回复
+            OTA_PROGRESS.getMethod(), // 参考阿里云，OTA 升级进度上报，不进行回复
+            SHADOW_UPDATE.getMethod(), // 设备影子由影子 Service 主动下发回复（thing/shadow/update_reply）
+            RAW_POST.getMethod() // 透传原始消息（未解析为业务消息）只记日志
     );
 
+    /**
+     * 方法
+     */
     private final String method;
-
+    /**
+     * 名称
+     */
     private final String name;
-
+    /**
+     * 是否上行：true 为设备上报给平台，false 为平台下发给设备
+     */
     private final Boolean upstream;
 
     @Override

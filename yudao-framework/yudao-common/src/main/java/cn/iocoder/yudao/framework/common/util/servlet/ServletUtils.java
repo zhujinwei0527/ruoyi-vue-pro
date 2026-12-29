@@ -1,19 +1,20 @@
 package cn.iocoder.yudao.framework.common.util.servlet;
 
-import cn.hutool.core.io.IoUtil;
+import cn.iocoder.yudao.framework.common.util.http.HttpUtils;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.ServletUtil;
 import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
+import javax.servlet.ServletRequest;
+import javax.servlet.http.Cookie;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.servlet.ServletRequest;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.net.URLEncoder;
+import java.io.OutputStream;
 import java.util.Map;
 
 /**
@@ -36,27 +37,33 @@ public class ServletUtils {
     }
 
     /**
-     * 返回附件
-     *
-     * @param response 响应
-     * @param filename 文件名
-     * @param content  附件内容
-     */
-    public static void writeAttachment(HttpServletResponse response, String filename, byte[] content) throws IOException {
-        // 设置 header 和 contentType
-        response.setHeader("Content-Disposition", "attachment;filename=" + URLEncoder.encode(filename, "UTF-8"));
-        response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-        // 输出附件
-        IoUtil.write(response.getOutputStream(), false, content);
-    }
-
-    /**
      * @param request 请求
      * @return ua
      */
     public static String getUserAgent(HttpServletRequest request) {
         String ua = request.getHeader("User-Agent");
         return ua != null ? ua : "";
+    }
+
+    /**
+     * 获得指定名称的 Cookie
+     *
+     * @param request 请求
+     * @param name Cookie 名称
+     * @return Cookie，不存在时返回 null
+     */
+    public static Cookie getCookie(HttpServletRequest request, String name) {
+        return ServletUtil.getCookie(request, name);
+    }
+
+    /**
+     * 写入 Cookie
+     *
+     * @param response 响应
+     * @param cookie Cookie
+     */
+    public static void addCookie(HttpServletResponse response, Cookie cookie) {
+        ServletUtil.addCookie(response, cookie);
     }
 
     /**
@@ -118,6 +125,80 @@ public class ServletUtils {
 
     public static Map<String, String> getHeaderMap(HttpServletRequest request) {
         return ServletUtil.getHeaderMap(request);
+    }
+
+    /**
+     * 输出附件，内容类型为 application/octet-stream
+     *
+     * @param response 响应
+     * @param filename 附件名
+     * @param content  文件内容
+     */
+    public static void writeAttachment(HttpServletResponse response, String filename, byte[] content)
+            throws IOException {
+        writeAttachment(response, filename, MediaType.APPLICATION_OCTET_STREAM_VALUE, content);
+    }
+
+    /**
+     * 输出附件，由浏览器下载
+     *
+     * @param response    响应
+     * @param filename    附件名
+     * @param contentType 内容类型
+     * @param content     文件内容
+     */
+    public static void writeAttachment(HttpServletResponse response, String filename, String contentType,
+                                       byte[] content) throws IOException {
+        writeContent(response, "attachment", filename, contentType, content);
+    }
+
+    /**
+     * 设置附件下载的响应头，返回响应流：由调用方流式写出内容，不整个读进内存
+     *
+     * 内容长度未知时不设置；已知时，调用方可在写内容前通过 {@link HttpServletResponse#setContentLengthLong(long)} 设置
+     *
+     * @param response    响应
+     * @param filename    附件名
+     * @param contentType 内容类型
+     * @return 响应流
+     */
+    public static OutputStream getAttachmentOutputStream(HttpServletResponse response, String filename,
+                                                         String contentType) throws IOException {
+        writeHeader(response, "attachment", filename, contentType);
+        return response.getOutputStream();
+    }
+
+    /**
+     * 输出在浏览器里直接打开的文件，例如打印用的 PDF
+     *
+     * @param response    响应
+     * @param filename    文件名
+     * @param contentType 内容类型
+     * @param content     文件内容
+     */
+    public static void writeInline(HttpServletResponse response, String filename, String contentType,
+                                   byte[] content) throws IOException {
+        writeContent(response, "inline", filename, contentType, content);
+    }
+
+    /**
+     * 设置响应头、内容长度后，再输出文件内容
+     */
+    private static void writeContent(HttpServletResponse response, String dispositionType, String filename,
+                                     String contentType, byte[] content) throws IOException {
+        writeHeader(response, dispositionType, filename, contentType);
+        response.setContentLength(content.length);
+        response.getOutputStream().write(content);
+    }
+
+    /**
+     * 设置内容类型、Content-Disposition（文件名按 UTF-8 编码）
+     *
+     * 响应头必须在写内容之前设置：内容超过响应缓冲区时，响应会被提交，之后再设置的响应头不生效
+     */
+    private static void writeHeader(HttpServletResponse response, String dispositionType, String filename, String contentType) {
+        response.setContentType(contentType);
+        response.addHeader("Content-Disposition", dispositionType + ";filename=" + HttpUtils.encodeUtf8(filename));
     }
 
 }

@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.pro.andon.MesProAndonConfigDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.pro.andon.MesProAndonConfigMapper;
 import cn.iocoder.yudao.module.system.api.permission.RoleApi;
 import cn.iocoder.yudao.module.system.api.user.AdminUserApi;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -93,7 +94,11 @@ public class MesProAndonConfigServiceImpl implements MesProAndonConfigService {
 
     // ==================== 校验方法 ====================
 
-    private void validateHandlerUserAndRole(MesProAndonConfigSaveReqVO reqVO) {
+    /**
+     * 校验处置人、处置角色存在；没填的不校验
+     */
+    @VisibleForTesting
+    void validateHandlerUserAndRole(MesProAndonConfigSaveReqVO reqVO) {
         if (reqVO.getHandlerUserId() != null) {
             adminUserApi.validateUser(reqVO.getHandlerUserId());
         }

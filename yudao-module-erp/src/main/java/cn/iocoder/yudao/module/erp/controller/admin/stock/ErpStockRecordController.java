@@ -56,7 +56,7 @@ public class ErpStockRecordController {
     private AdminUserApi adminUserApi;
 
     @GetMapping("/get")
-    @Operation(summary = "获得产品库存明细")
+    @Operation(summary = "查询产品库存明细")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('erp:stock-record:query')")
     public CommonResult<ErpStockRecordRespVO> getStockRecord(@RequestParam("id") Long id) {
@@ -65,11 +65,11 @@ public class ErpStockRecordController {
     }
 
     @GetMapping("/page")
-    @Operation(summary = "获得产品库存明细分页")
+    @Operation(summary = "查询产品库存明细分页")
     @PreAuthorize("@ss.hasPermission('erp:stock-record:query')")
     public CommonResult<PageResult<ErpStockRecordRespVO>> getStockRecordPage(@Valid ErpStockRecordPageReqVO pageReqVO) {
         PageResult<ErpStockRecordDO> pageResult = stockRecordService.getStockRecordPage(pageReqVO);
-        return success(buildStockRecrodVOPageResult(pageResult));
+        return success(buildStockRecordVOPageResult(pageResult));
     }
 
     @GetMapping("/export-excel")
@@ -79,12 +79,12 @@ public class ErpStockRecordController {
     public void exportStockRecordExcel(@Valid ErpStockRecordPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
         pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
-        List<ErpStockRecordRespVO> list = buildStockRecrodVOPageResult(stockRecordService.getStockRecordPage(pageReqVO)).getList();
+        List<ErpStockRecordRespVO> list = buildStockRecordVOPageResult(stockRecordService.getStockRecordPage(pageReqVO)).getList();
         // 导出 Excel
         ExcelUtils.write(response, "产品库存明细.xls", "数据", ErpStockRecordRespVO.class, list);
     }
 
-    private PageResult<ErpStockRecordRespVO> buildStockRecrodVOPageResult(PageResult<ErpStockRecordDO> pageResult) {
+    private PageResult<ErpStockRecordRespVO> buildStockRecordVOPageResult(PageResult<ErpStockRecordDO> pageResult) {
         if (CollUtil.isEmpty(pageResult.getList())) {
             return PageResult.empty(pageResult.getTotal());
         }

@@ -11,6 +11,7 @@ import cn.iocoder.yudao.module.mp.dal.dataobject.tag.MpTagDO;
 import cn.iocoder.yudao.module.mp.dal.mysql.tag.MpTagMapper;
 import cn.iocoder.yudao.module.mp.framework.mp.core.MpServiceFactory;
 import cn.iocoder.yudao.module.mp.service.account.MpAccountService;
+import com.google.common.annotations.VisibleForTesting;
 import lombok.extern.slf4j.Slf4j;
 import me.chanjar.weixin.common.error.WxErrorException;
 import me.chanjar.weixin.mp.api.WxMpService;
@@ -46,7 +47,7 @@ public class MpTagServiceImpl implements MpTagService {
     private MpAccountService mpAccountService;
 
     @Resource
-    @Lazy // 延迟加载，为了解决延迟加载
+    @Lazy // 延迟加载，解决循环依赖的问题
     private MpServiceFactory mpServiceFactory;
 
     @Override
@@ -91,7 +92,7 @@ public class MpTagServiceImpl implements MpTagService {
         // 校验标签存在
         MpTagDO tag = validateTagExists(id);
 
-        // 第一步，删除标签到公众号平台。
+        // 第一步，从公众号平台删除标签
         WxMpService mpService = mpServiceFactory.getRequiredMpService(tag.getAccountId());
         try {
             mpService.getUserTagService().tagDelete(tag.getTagId());
@@ -99,11 +100,18 @@ public class MpTagServiceImpl implements MpTagService {
             throw exception(TAG_DELETE_FAIL, e.getError().getErrorMsg());
         }
 
-        // 第二步，删除标签到数据库
+        // 第二步，从数据库删除标签
         mpTagMapper.deleteById(tag.getId());
     }
 
-    private MpTagDO validateTagExists(Long id) {
+    /**
+     * 校验公众号标签存在
+     *
+     * @param id 编号
+     * @return 公众号标签
+     */
+    @VisibleForTesting
+    MpTagDO validateTagExists(Long id) {
         MpTagDO tag = mpTagMapper.selectById(id);
         if (tag == null) {
             throw exception(TAG_NOT_EXISTS);
@@ -117,13 +125,14 @@ public class MpTagServiceImpl implements MpTagService {
     }
 
     @Override
-    public MpTagDO get(Long id) {
+    public MpTagDO getTag(Long id) {
         return mpTagMapper.selectById(id);
     }
 
     @Override
-    public List<MpTagDO> getTagList() {
-        return mpTagMapper.selectList();
+    public List<MpTagDO> getTagListByAccountId(Long accountId) {
+        mpAccountService.getRequiredAccount(accountId);
+        return mpTagMapper.selectListByAccountId(accountId);
     }
 
     @Override
@@ -141,8 +150,8 @@ public class MpTagServiceImpl implements MpTagService {
         }
 
         // 第二步，合并更新回自己的数据库；由于标签只有 100 个，所以直接 for 循环操作
-        Map<Long, MpTagDO> tagMap = convertMap(mpTagMapper.selectListByAccountId(accountId),
-                MpTagDO::getTagId);
+        List<MpTagDO> tags = mpTagMapper.selectListByAccountId(accountId);
+        Map<Long, MpTagDO> tagMap = convertMap(tags, MpTagDO::getTagId);
         wxTags.forEach(wxTag -> {
             MpTagDO tag = tagMap.remove(wxTag.getId());
             // 情况一，不存在，新增

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 优惠劵模板 Mapper
+ * 优惠券模板 Mapper
  *
  * @author 芋道源码
  */
@@ -41,10 +41,17 @@ public interface CouponTemplateMapper extends BaseMapperX<CouponTemplateDO> {
                 .orderByDesc(CouponTemplateDO::getId));
     }
 
-    default int updateTakeCount(Long id, Integer incrCount) {
+    /**
+     * 原子增减优惠券模板的领取数量
+     *
+     * @param id        优惠券模板编号
+     * @param incrCount 增加的数量；为负数时表示减少
+     * @return 影响的行数
+     */
+    default int updateTakeCountIncr(Long id, Integer incrCount) {
         LambdaUpdateWrapper<CouponTemplateDO> updateWrapper = new LambdaUpdateWrapper<CouponTemplateDO>()
                 .eq(CouponTemplateDO::getId, id)
-                .setSql("take_count = take_count + " + incrCount);
+                .setIncrBy(CouponTemplateDO::getTakeCount, incrCount);
         // 增加已领取的数量（incrCount 为正数），需要考虑发放数量 totalCount 的限制
         if (incrCount > 0) {
             updateWrapper.and(i -> i.apply("take_count < total_count")
@@ -60,13 +67,12 @@ public interface CouponTemplateMapper extends BaseMapperX<CouponTemplateDO> {
     default List<CouponTemplateDO> selectList(List<Integer> canTakeTypes, Integer productScope, Long productScopeValue, Integer count) {
         // 构建可领取的查询条件
         Consumer<LambdaQueryWrapper<CouponTemplateDO>> canTakeConsumer = buildCanTakeQueryConsumer(canTakeTypes);
-        return selectList(new LambdaQueryWrapperX<CouponTemplateDO>()
+        return selectListLimitN(new LambdaQueryWrapperX<CouponTemplateDO>()
                 .eqIfPresent(CouponTemplateDO::getProductScope, productScope)
                 .and(productScopeValue != null, w -> w.apply(MyBatisUtils.findInSet("product_scope_values"),
                         productScopeValue))
                 .and(canTakeConsumer != null, canTakeConsumer)
-                .last(" LIMIT " + count)
-                .orderByDesc(CouponTemplateDO::getId));
+                .orderByDesc(CouponTemplateDO::getId), count);
     }
 
     static Consumer<LambdaQueryWrapper<CouponTemplateDO>> buildCanTakeQueryConsumer(List<Integer> canTakeTypes) {

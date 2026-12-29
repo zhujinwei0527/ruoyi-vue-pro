@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.cal.plan.MesCalPlanDO;
 import cn.iocoder.yudao.module.mes.dal.dataobject.cal.plan.MesCalPlanShiftDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.cal.plan.MesCalPlanShiftMapper;
 import cn.iocoder.yudao.module.mes.enums.cal.MesCalShiftTypeEnum;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -35,7 +36,7 @@ public class MesCalPlanShiftServiceImpl implements MesCalPlanShiftService {
     private MesCalPlanShiftMapper planShiftMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesCalPlanService planService;
 
     @Override
@@ -72,7 +73,11 @@ public class MesCalPlanShiftServiceImpl implements MesCalPlanShiftService {
         planShiftMapper.deleteById(id);
     }
 
-    private MesCalPlanShiftDO validatePlanShiftExists(Long id) {
+    /**
+     * 校验计划班次存在
+     */
+    @VisibleForTesting
+    MesCalPlanShiftDO validatePlanShiftExists(Long id) {
         MesCalPlanShiftDO shift = planShiftMapper.selectById(id);
         if (shift == null) {
             throw exception(CAL_PLAN_SHIFT_NOT_EXISTS);
@@ -85,7 +90,8 @@ public class MesCalPlanShiftServiceImpl implements MesCalPlanShiftService {
      * <p>
      * 通过 planId 查询已有班次数量，根据排班计划的轮班方式校验
      */
-    private void validatePlanShiftCount(Long planId) {
+    @VisibleForTesting
+    void validatePlanShiftCount(Long planId) {
         MesCalPlanDO plan = planService.getPlan(planId);
         if (plan == null) {
             return;

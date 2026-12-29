@@ -6,16 +6,12 @@ import cn.iocoder.yudao.module.hrm.enums.common.HrmBizTypeEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import javax.validation.constraints.NotNull;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 
 @Schema(description = "管理后台 - HRM 操作日志分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class HrmOperateLogPageReqVO extends PageParam {
 
-    @Schema(description = "业务类型", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    @Schema(description = "业务类型，参见 HrmBizTypeEnum 枚举", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @InEnum(HrmBizTypeEnum.class)
     @NotNull(message = "业务类型不能为空")
     private Integer bizType;

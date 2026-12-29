@@ -5,16 +5,12 @@ import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
 
 import javax.validation.constraints.AssertTrue;
 import java.util.List;
 
 @Schema(description = "用户 App - 商品 SPU 分页 Request VO")
 @Data
-@EqualsAndHashCode(callSuper = true)
-@ToString(callSuper = true)
 public class AppProductSpuPageReqVO extends PageParam {
 
     public static final String SORT_FIELD_PRICE = "price";
@@ -33,7 +29,7 @@ public class AppProductSpuPageReqVO extends PageParam {
     @Schema(description = "关键字", example = "好看")
     private String keyword;
 
-    @Schema(description = "排序字段", example = "price") // 参见 AppProductSpuPageReqVO.SORT_FIELD_XXX 常量
+    @Schema(description = "排序字段，参见 AppProductSpuPageReqVO.SORT_FIELD_XXX 常量", example = "price")
     private String sortField;
 
     @Schema(description = "排序方式", example = "true")

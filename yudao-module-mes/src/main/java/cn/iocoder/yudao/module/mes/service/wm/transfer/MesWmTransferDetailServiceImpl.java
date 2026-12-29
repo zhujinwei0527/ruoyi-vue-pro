@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mes.dal.dataobject.wm.transfer.MesWmTransferDetai
 import cn.iocoder.yudao.module.mes.dal.dataobject.wm.transfer.MesWmTransferLineDO;
 import cn.iocoder.yudao.module.mes.dal.mysql.wm.transfer.MesWmTransferDetailMapper;
 import cn.iocoder.yudao.module.mes.service.wm.warehouse.MesWmWarehouseAreaService;
+import com.google.common.annotations.VisibleForTesting;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -32,10 +33,10 @@ public class MesWmTransferDetailServiceImpl implements MesWmTransferDetailServic
     private MesWmTransferDetailMapper transferDetailMapper;
 
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmTransferService transferService;
     @Resource
-    @Lazy
+    @Lazy // 延迟加载，避免循环依赖
     private MesWmTransferLineService transferLineService;
     @Resource
     private MesWmWarehouseAreaService warehouseAreaService;
@@ -102,7 +103,11 @@ public class MesWmTransferDetailServiceImpl implements MesWmTransferDetailServic
         transferDetailMapper.deleteByLineId(lineId);
     }
 
-    private void validateTransferDetailExists(Long id) {
+    /**
+     * 校验调拨明细存在
+     */
+    @VisibleForTesting
+    void validateTransferDetailExists(Long id) {
         if (transferDetailMapper.selectById(id) == null) {
             throw exception(WM_TRANSFER_DETAIL_NOT_EXISTS);
         }
@@ -114,7 +119,8 @@ public class MesWmTransferDetailServiceImpl implements MesWmTransferDetailServic
      * @param reqVO 保存请求
      * @param excludeDetailId 排除的明细 ID（更新时排除自身，新增时传 null）
      */
-    private void validateDetailSaveData(MesWmTransferDetailSaveReqVO reqVO, Long excludeDetailId) {
+    @VisibleForTesting
+    void validateDetailSaveData(MesWmTransferDetailSaveReqVO reqVO, Long excludeDetailId) {
         // 校验父数据存在
         MesWmTransferLineDO line = transferLineService.validateTransferLineExists(reqVO.getLineId());
         // 校验仓库、库区、库位的关联关系
@@ -135,7 +141,8 @@ public class MesWmTransferDetailServiceImpl implements MesWmTransferDetailServic
      * @param excludeDetailId 排除的明细 ID（更新时排除自身，新增时传 null）
      * @param line 调拨单行
      */
-    private void validateDetailQuantityNotExceed(Long lineId, BigDecimal newQuantity,
+    @VisibleForTesting
+    void validateDetailQuantityNotExceed(Long lineId, BigDecimal newQuantity,
                                                  Long excludeDetailId, MesWmTransferLineDO line) {
         // 计算已有明细总数量（排除自身）
         List<MesWmTransferDetailDO> details = transferDetailMapper.selectListByLineId(lineId);
@@ -159,7 +166,8 @@ public class MesWmTransferDetailServiceImpl implements MesWmTransferDetailServic
      * @param itemId 当前物料 ID
      * @param excludeDetailId 排除的明细 ID（更新时排除自身）
      */
-    private void validateNoMixedGoods(Long lineId, Long toWarehouseId, Long toLocationId,
+    @VisibleForTesting
+    void validateNoMixedGoods(Long lineId, Long toWarehouseId, Long toLocationId,
                                       Long toAreaId, Long itemId, Long excludeDetailId) {
         // 1. 获取当前转移单下的所有明细
         // 说明：因为无法直接从参数拿到 transferId，所以先通过 lineId 查询当前行，进而获取 transferId 和所有明细

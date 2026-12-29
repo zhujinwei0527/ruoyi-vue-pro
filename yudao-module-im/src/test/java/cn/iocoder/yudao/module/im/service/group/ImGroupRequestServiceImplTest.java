@@ -26,7 +26,6 @@ import org.mockito.Mock;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.util.Collection;
-import java.util.List;
 
 import static cn.iocoder.yudao.module.im.enums.ErrorCodeConstants.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -56,8 +55,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
     @Mock
     private AdminUserApi adminUserApi;
 
-    // ==================== applyJoinGroup ====================
-
     @Test
     public void testApplyJoinGroup_freeMode_directJoin() {
         // 准备：群是 FREE 模式
@@ -72,7 +69,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         ImGroupRequestDO result = groupRequestService.applyJoinGroup(1L, reqVO);
-
         // 断言：FREE 路径直接入群，不落申请记录
         assertNull(result);
         verify(groupService).validateMemberCountLimit(10L, 1);
@@ -110,7 +106,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         ImGroupRequestDO result = groupRequestService.applyJoinGroup(1L, reqVO);
-
         // 断言：申请记录已落库 + 不直进群
         assertNotNull(result);
         verify(groupMemberService, never()).addGroupMember(anyLong(), anyLong(), anyInt(), anyInt(), anyLong());
@@ -121,7 +116,7 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
     @Test
     public void testApplyJoinGroup_insertDuplicateKey_reuseOldRequest() {
-        // 准备：群是 APPLY 模式，首次查询不存在，插入时命中唯一键
+        // mock 方法（群开启审批，首次查询不存在，插入时命中唯一键）
         ImGroupDO group = ImGroupDO.builder().id(10L).ownerUserId(99L)
                 .joinApproval(true)
                 .status(CommonStatusEnum.ENABLE.getStatus()).build();
@@ -136,6 +131,7 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
         when(groupRequestMapper.selectByGroupIdAndUserId(10L, 1L)).thenReturn(null, old);
         when(groupRequestMapper.insert(any(ImGroupRequestDO.class))).thenThrow(new DuplicateKeyException("dup"));
 
+        // 准备参数
         ImGroupRequestApplyReqVO reqVO = new ImGroupRequestApplyReqVO();
         reqVO.setGroupId(10L);
         reqVO.setApplyContent("我想进群");
@@ -143,9 +139,8 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         ImGroupRequestDO result = groupRequestService.applyJoinGroup(1L, reqVO);
-
         // 断言：复用并重置旧申请
-        verify(groupRequestMapper).updateApplyByIdReset(eq(50L), eq("我想进群"),
+        verify(groupRequestMapper).updateApplyResetById(eq(50L), eq("我想进群"),
                 eq(ImGroupAddSourceEnum.SEARCH.getSource()), any());
         assertEquals(50L, result.getId());
         assertEquals(ImGroupRequestHandleResultEnum.UNHANDLED.getResult(), result.getHandleResult());
@@ -169,8 +164,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
                 () -> groupRequestService.applyJoinGroup(1L, reqVO));
         assertEquals(GROUP_REQUEST_ALREADY_MEMBER.getCode(), exception.getCode());
     }
-
-    // ==================== agreeGroupRequest ====================
 
     @Test
     public void testAgreeGroupRequest_success_activeApply() {
@@ -198,7 +191,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         groupRequestService.agreeGroupRequest(1L, 50L);
-
         // 断言：人数校验 + 写群成员 + 推 1505 + 推 1510（主动申请）
         verify(groupService).validateMemberCountLimit(10L, 1);
         verify(groupMemberService).addGroupMember(eq(10L), eq(2L),
@@ -250,8 +242,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
         assertEquals(GROUP_REQUEST_NOT_TO_ME.getCode(), exception.getCode());
     }
 
-    // ==================== refuseGroupRequest ====================
-
     @Test
     public void testRefuseGroupRequest_success() {
         ImGroupRequestDO request = new ImGroupRequestDO()
@@ -281,8 +271,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
         verify(websocketService, times(2)).sendNotificationAsync(anyLong(), anyInt(), anyInt(), any());
     }
 
-    // ==================== createInviteRequestList ====================
-
     @Test
     public void testCreateInviteRequestList_success() {
         ImGroupDO group = ImGroupDO.builder().id(10L).ownerUserId(99L)
@@ -301,7 +289,6 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用：邀请人 1L 邀请 2L、3L（都没有旧记录）
         groupRequestService.createInviteRequestList(10L, 1L, ListUtil.of(2L, 3L));
-
         // 断言：插入 2 条 + 推 1503 给 owner（每条 1 帧）共 2 帧
         ArgumentCaptor<ImGroupRequestDO> captor = ArgumentCaptor.forClass(ImGroupRequestDO.class);
         verify(groupRequestMapper, times(2)).insert(captor.capture());
@@ -317,6 +304,7 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
     @Test
     public void testCreateInviteRequestList_insertDuplicateKey_reuseOldRequest() {
+        // mock 方法（群开启审批，首次查询不存在，插入时命中唯一键）
         ImGroupDO group = ImGroupDO.builder().id(10L).ownerUserId(99L)
                 .joinApproval(true)
                 .status(CommonStatusEnum.ENABLE.getStatus()).build();
@@ -333,11 +321,27 @@ public class ImGroupRequestServiceImplTest extends BaseMockitoUnitTest {
 
         // 调用
         groupRequestService.createInviteRequestList(10L, 1L, ListUtil.of(2L));
-
         // 断言：复用并重置旧邀请申请
-        verify(groupRequestMapper).updateInviteByIdReset(eq(50L), eq(1L),
+        verify(groupRequestMapper).updateInviteResetById(eq(50L), eq(1L),
                 eq(ImGroupAddSourceEnum.INVITE.getSource()), any());
         verify(websocketService).sendNotificationAsync(eq(99L), anyInt(), anyInt(), any());
+    }
+
+    @Test
+    public void testGetGroupRequestListByGroupId_notOwnerOrAdmin_throws() {
+        // mock 方法（操作人是普通成员）
+        when(groupMemberService.validateMemberInGroup(10L, 1L)).thenReturn(
+                ImGroupMemberDO.builder().groupId(10L).userId(1L)
+                        .role(ImGroupMemberRoleEnum.NORMAL.getRole())
+                        .status(CommonStatusEnum.ENABLE.getStatus()).build());
+
+        // 调用，并断言异常
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> groupRequestService.getGroupRequestListByGroupId(1L, 10L));
+        // 断言
+        assertEquals(GROUP_REQUEST_NOT_TO_ME.getCode(), exception.getCode());
+        // 断言：不查询申请记录
+        verify(groupRequestMapper, never()).selectListByGroupId(anyLong());
     }
 
     private AdminUserRespDTO buildUser(Long id, String nickname) {

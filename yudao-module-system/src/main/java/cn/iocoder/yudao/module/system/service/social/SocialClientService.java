@@ -39,11 +39,22 @@ public interface SocialClientService {
      *
      * @param socialType 社交平台的类型
      * @param userType   用户类型
-     * @param code       授权码
-     * @param state      授权 state
+     * @param code        授权码
+     * @param state       授权 state
+     * @param redirectUri 发起授权时的回调地址，换取令牌时需与其一致；为空时使用配置中的回调地址
      * @return 授权的用户
      */
-    AuthUser getAuthUser(Integer socialType, Integer userType, String code, String state);
+    AuthUser getAuthUser(Integer socialType, Integer userType, String code, String state, String redirectUri);
+
+    /**
+     * 查询指定用户类型下，已具备授权配置的社交平台类型列表
+     *
+     * 启用的社交应用覆盖配置文件中的全局配置，未启用时使用全局配置；只判断配置完整，不请求社交平台校验凭据
+     *
+     * @param userType 用户类型
+     * @return 社交平台的类型列表 {@link SocialTypeEnum}；未开启 JustAuth 时返回空列表
+     */
+    List<Integer> getAvailableSocialTypeList(Integer userType);
 
     // =================== 微信公众号独有 ===================
 
@@ -76,12 +87,12 @@ public interface SocialClientService {
     byte[] getWxaQrcode(SocialWxQrcodeReqDTO reqVO);
 
     /**
-     * 获得微信小程订阅模板
+     * 获得微信小程序订阅模板
      *
      * 缓存的目的：考虑到微信小程序订阅消息选择好模版后几乎不会变动，缓存增加查询效率
      *
      * @param userType 用户类型
-     * @return 微信小程订阅模板
+     * @return 微信小程序订阅模板
      */
     List<TemplateInfo> getSubscribeTemplateList(Integer userType);
 
@@ -113,7 +124,7 @@ public interface SocialClientService {
     // =================== 客户端管理 ===================
 
     /**
-     * 创建社交客户端
+     * 新增社交客户端
      *
      * @param createReqVO 创建信息
      * @return 编号
@@ -142,7 +153,7 @@ public interface SocialClientService {
     void deleteSocialClientList(List<Long> ids);
 
     /**
-     * 获得社交客户端
+     * 查询社交客户端
      *
      * @param id 编号
      * @return 社交客户端
@@ -150,7 +161,7 @@ public interface SocialClientService {
     SocialClientDO getSocialClient(Long id);
 
     /**
-     * 获得社交客户端分页
+     * 查询社交客户端分页
      *
      * @param pageReqVO 分页查询
      * @return 社交客户端分页

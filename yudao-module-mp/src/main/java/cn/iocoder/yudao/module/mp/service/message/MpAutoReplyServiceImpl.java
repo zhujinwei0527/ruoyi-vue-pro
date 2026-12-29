@@ -5,6 +5,7 @@ import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.ObjUtil;
 import cn.iocoder.yudao.framework.common.exception.ErrorCode;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.mp.controller.admin.message.vo.autoreply.MpAutoReplyCreateReqVO;
 import cn.iocoder.yudao.module.mp.controller.admin.message.vo.autoreply.MpAutoReplyUpdateReqVO;
 import cn.iocoder.yudao.module.mp.controller.admin.message.vo.message.MpMessagePageReqVO;
@@ -16,6 +17,7 @@ import cn.iocoder.yudao.module.mp.enums.message.MpAutoReplyTypeEnum;
 import cn.iocoder.yudao.module.mp.framework.mp.core.util.MpUtils;
 import cn.iocoder.yudao.module.mp.service.account.MpAccountService;
 import cn.iocoder.yudao.module.mp.service.message.bo.MpMessageSendOutReqBO;
+import com.google.common.annotations.VisibleForTesting;
 import me.chanjar.weixin.common.api.WxConsts;
 import me.chanjar.weixin.mp.bean.message.WxMpXmlMessage;
 import me.chanjar.weixin.mp.bean.message.WxMpXmlOutMessage;
@@ -40,6 +42,9 @@ import static cn.iocoder.yudao.module.mp.enums.ErrorCodeConstants.*;
 public class MpAutoReplyServiceImpl implements MpAutoReplyService {
 
     @Resource
+    private MpAutoReplyMapper mpAutoReplyMapper;
+
+    @Resource
     private MpMessageService mpMessageService;
     @Resource
     @Lazy // 延迟加载，避免循环依赖
@@ -48,12 +53,9 @@ public class MpAutoReplyServiceImpl implements MpAutoReplyService {
     @Resource
     private Validator validator;
 
-    @Resource
-    private MpAutoReplyMapper mpAutoReplyMapper;
-
     @Override
-    public PageResult<MpAutoReplyDO> getAutoReplyPage(MpMessagePageReqVO pageVO) {
-        return mpAutoReplyMapper.selectPage(pageVO);
+    public PageResult<MpAutoReplyDO> getAutoReplyPage(MpMessagePageReqVO pageReqVO) {
+        return mpAutoReplyMapper.selectPage(pageReqVO);
     }
 
     @Override
@@ -72,7 +74,7 @@ public class MpAutoReplyServiceImpl implements MpAutoReplyService {
 
         // 第二步，插入数据
         MpAccountDO account = mpAccountService.getRequiredAccount(createReqVO.getAccountId());
-        MpAutoReplyDO autoReply = MpAutoReplyConvert.INSTANCE.convert(createReqVO)
+        MpAutoReplyDO autoReply = BeanUtils.toBean(createReqVO, MpAutoReplyDO.class)
                 .setAppId(account.getAppId());
         mpAutoReplyMapper.insert(autoReply);
         return autoReply.getId();
@@ -89,8 +91,8 @@ public class MpAutoReplyServiceImpl implements MpAutoReplyService {
                 updateReqVO.getRequestKeyword(), updateReqVO.getRequestMessageType());
 
         // 第二步，更新数据
-        MpAutoReplyDO updateObj = MpAutoReplyConvert.INSTANCE.convert(updateReqVO)
-                .setAccountId(null).setAppId(null); // 避免前端传递，更新着两个字段
+        MpAutoReplyDO updateObj = BeanUtils.toBean(updateReqVO, MpAutoReplyDO.class)
+                .setAccountId(null).setAppId(null); // 避免前端传递，更新这两个字段
         mpAutoReplyMapper.updateById(updateObj);
     }
 
@@ -108,7 +110,8 @@ public class MpAutoReplyServiceImpl implements MpAutoReplyService {
      * @param requestKeyword 请求关键词
      * @param requestMessageType 请求消息类型
      */
-    private void validateAutoReplyConflict(Long id, Long accountId, Integer type,
+    @VisibleForTesting
+    void validateAutoReplyConflict(Long id, Long accountId, Integer type,
                                            String requestKeyword, String requestMessageType) {
         // 获得已经存在的自动回复
         MpAutoReplyDO autoReply = null;
@@ -136,14 +139,21 @@ public class MpAutoReplyServiceImpl implements MpAutoReplyService {
 
     @Override
     public void deleteAutoReply(Long id) {
-        // 校验粉丝存在
+        // 校验自动回复存在
         validateAutoReplyExists(id);
 
         // 删除自动回复
         mpAutoReplyMapper.deleteById(id);
     }
 
-    private MpAutoReplyDO validateAutoReplyExists(Long id) {
+    /**
+     * 校验自动回复存在
+     *
+     * @param id 编号
+     * @return 自动回复
+     */
+    @VisibleForTesting
+    MpAutoReplyDO validateAutoReplyExists(Long id) {
         MpAutoReplyDO autoReply = mpAutoReplyMapper.selectById(id);
         if (autoReply == null) {
             throw exception(AUTO_REPLY_NOT_EXISTS);
@@ -183,13 +193,19 @@ public class MpAutoReplyServiceImpl implements MpAutoReplyService {
         // 第一步，匹配自动回复
         List<MpAutoReplyDO> replies = mpAutoReplyMapper.selectListByAppIdAndSubscribe(appId);
         MpAutoReplyDO reply = CollUtil.isNotEmpty(replies) ? CollUtil.getFirst(replies)
-                : buildDefaultSubscribeAutoReply(appId); // 如果不存在，提供一个默认末班
+                : buildDefaultSubscribeAutoReply(appId); // 如果不存在，提供一个默认模板
 
         // 第二步，基于自动回复，创建消息
         MpMessageSendOutReqBO sendReqBO = MpAutoReplyConvert.INSTANCE.convert(wxMessage.getFromUser(), reply);
         return mpMessageService.sendOutMessage(sendReqBO);
     }
 
+    /**
+     * 构建默认的【关注】自动回复，在公众号没有配置关注回复时使用
+     *
+     * @param appId 公众号 appId
+     * @return 自动回复，不落库
+     */
     private MpAutoReplyDO buildDefaultSubscribeAutoReply(String appId) {
         MpAccountDO account = mpAccountService.getAccountFromCache(appId);
         Assert.notNull(account, "公众号账号({}) 不存在", appId);
