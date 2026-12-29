@@ -34,14 +34,14 @@ jobs:
       - name: Merge upstream
         run: |
           # 存储当前分支的改动
-          git stash push .github/workflows/sync.yml || true
-          
+          git stash push .github/workflows/sync.yml .github/workflows/yudao-ui-admin.yml || true
+
           # 尝试合并上游更改
           git merge upstream/master --no-edit || true
-          
+
           # 恢复工作流文件
           git stash pop || true
-          
+
           # 添加更改并提交
           git add .
           git commit -m "Merge upstream changes while preserving workflow" || echo "No changes to commit"
@@ -49,3 +49,10 @@ jobs:
       - name: Push changes
         run: |
           git push origin master
+
+      - name: Trigger yudao-ui-admin CI
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          gh workflow run yudao-ui-admin.yml --ref master
