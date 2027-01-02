@@ -22,7 +22,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -50,24 +49,45 @@ import static cn.iocoder.yudao.framework.common.util.json.JsonUtils.getText;
  */
 public class BaiduOcrModel implements OcrModel {
 
+    /**
+     * 平台标识
+     */
     public static final String PLATFORM = "BAIDU";
 
+    /**
+     * 默认的接口地址
+     */
     public static final String DEFAULT_BASE_URL = "https://aip.baidubce.com";
+    /**
+     * 获取访问令牌的路径
+     */
     private static final String TOKEN_PATH = "/oauth/2.0/token";
 
     /**
      * 默认（也是目前唯一支持的）服务代码：通用文字识别（高精度版）
      */
     public static final String DEFAULT_MODEL = "accurate_basic";
+    /**
+     * 文字识别的接口路径
+     */
     private static final String OCR_PATH = "/rest/2.0/ocr/v1/" + DEFAULT_MODEL;
 
     /**
      * 支持 jpg / jpeg / png / bmp；base64 编码并 urlencode 后不超过 10M
      */
     static final Set<String> ALLOWED_MIME_TYPES = ImmutableSet.of("image/jpeg", "image/png", "image/bmp");
+    /**
+     * 图片编码后的最大长度，单位：字节
+     */
     static final long MAX_ENCODED_LENGTH = 10L * 1024 * 1024;
 
+    /**
+     * 默认的连接超时时间
+     */
     static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    /**
+     * 默认的读取超时时间
+     */
     static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(30);
 
     /**
@@ -118,7 +138,13 @@ public class BaiduOcrModel implements OcrModel {
     @Accessors(fluent = true)
     private static class CachedToken {
 
+        /**
+         * 访问令牌
+         */
         String value;
+        /**
+         * 刷新时间
+         */
         Instant refreshAt;
 
     }
@@ -266,7 +292,7 @@ public class BaiduOcrModel implements OcrModel {
             int status = ex.getRawStatusCode();
             OcrException.Type type = HttpStatusCode.valueOf(status).is4xxClientError() && status != HttpStatus.TOO_MANY_REQUESTS.value()
                     ? OcrException.Type.AUTH_FAILED : OcrUtils.typeOfHttpStatus(status);
-            throw buildTokenException(type, JsonUtils.parseObjectQuietly(ex.getResponseBodyAsString(StandardCharsets.UTF_8), JsonNode.class),
+            throw buildTokenException(type, JsonUtils.parseObjectQuietly(ex.getResponseBodyAsString(), JsonNode.class),
                     "HTTP " + status);
         } catch (RestClientException ex) {
             throw OcrUtils.convertRestClientException(PLATFORM, ex, clientId, clientSecret);

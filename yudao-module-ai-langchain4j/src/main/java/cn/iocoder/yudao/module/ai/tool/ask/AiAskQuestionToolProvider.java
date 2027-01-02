@@ -10,12 +10,13 @@ import cn.iocoder.yudao.module.ai.framework.ai.core.tool.AiToolDefinition;
 import cn.iocoder.yudao.module.ai.tool.AiToolContext;
 import cn.iocoder.yudao.module.ai.tool.AiToolExecutionException;
 import cn.iocoder.yudao.module.ai.tool.AiToolProvider;
+import cn.iocoder.yudao.module.ai.util.AiAskQuestionUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
-import javax.annotation.Resource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -51,13 +52,25 @@ public class AiAskQuestionToolProvider implements AiToolProvider {
      * 单题选项数的下限、上限
      */
     static final int OPTION_MIN_COUNT = 2;
+    /**
+     * 每个问题的最多选项数
+     */
     static final int OPTION_MAX_COUNT = 4;
     /**
      * 题目、标签、选项文字、选项说明的长度上限
      */
     static final int QUESTION_MAX_LENGTH = 300;
+    /**
+     * 问题标题的最大长度
+     */
     static final int HEADER_MAX_LENGTH = 30;
+    /**
+     * 选项名称的最大长度
+     */
     static final int LABEL_MAX_LENGTH = 60;
+    /**
+     * 选项说明的最大长度
+     */
     static final int DESCRIPTION_MAX_LENGTH = 200;
     /**
      * 原始入参的长度上限：续接时原样回放，超出时不登记
@@ -78,6 +91,9 @@ public class AiAskQuestionToolProvider implements AiToolProvider {
      */
     static final String PENDING_RESULT = "已向用户提问，等待用户回答。";
 
+    /**
+     * 工具描述
+     */
     private static final String DESCRIPTION = "向用户提问，并在用户回答后继续。用于：了解用户的偏好或需求、澄清含糊的指令、在多个方案之间做决定、让用户选择接下来的方向。\n"
             + "使用说明：\n"
             + "- 每次 1-4 个问题；每题 2-4 个互斥的选项，multiSelect 为 true 时可多选\n"
@@ -185,6 +201,9 @@ public class AiAskQuestionToolProvider implements AiToolProvider {
     @RequiredArgsConstructor
     private static class AskQuestionToolCallback implements AiToolCallback {
 
+        /**
+         * 工具定义：名称、描述与入参 Schema
+         */
         private static final AiToolDefinition DEFINITION = AiToolDefinition.builder().name(NAME)
                 .description(DESCRIPTION).inputSchema(INPUT_SCHEMA).build();
 
@@ -227,8 +246,11 @@ public class AiAskQuestionToolProvider implements AiToolProvider {
                 throw new AiToolExecutionException(exception.getMessage(), exception);
             }
             // 3. 写入结构化数据（由记录器随分块保存；answers 为空即待回答），并标记本轮有待回答的提问
+            // OpenAI Responses 路由：连同之前已执行完的工具批次一并保存这批输出项，回答后续接时按原顺序回放
             AiSessionMessageDO.Ask ask = new AiSessionMessageDO.Ask().setToolCallId(toolCall.id())
-                    .setToolName(toolCall.name()).setArguments(arguments).setQuestions(questions);
+                    .setToolName(toolCall.name()).setArguments(arguments).setQuestions(questions)
+                    .setResponsesItems(AiAskQuestionUtils.buildResponsesItems(
+                            context.getCompletedResponsesItems().get(), context.getCurrentOutputItems().get()));
             context.getToolCallData().set(new AiSessionMessageDO.ToolCall().setAsk(ask));
             context.getAskPending().set(true);
             // 4. 返回值只是占位：本轮随即结束，真正的回答在用户提交后，作为原 tool call 的结果续接

@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * 语音合成真实调用的冒烟测试：会产生服务商费用，默认不执行
  *
- * 启用方式：环境变量 YUDAO_AI1_SPEECH_LIVE=true，且 AI_SPEECH_LIVE_OUTPUT_DIR 为仓库之外的本地目录；
+ * 启用方式：环境变量 YUDAO_AI_SPEECH_LIVE=true，且 AI_SPEECH_LIVE_OUTPUT_DIR 为仓库之外的本地目录；
  * 每个平台只在配置了自己的凭证时执行，每次只发一个最小示例，不自动重试付费请求。
  * 付费调用之前先校验输出目录（绝对路径、不在任何 Git 仓库内、可写），校验失败不发请求；
  * 腾讯云任务受理后立即把 taskId 写入输出目录的 tencent-task-*.json（不含凭证与结果地址），中断后可按编号继续查询。
@@ -51,9 +51,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *
  * @author 芋道源码
  */
-@EnabledIfEnvironmentVariable(named = "YUDAO_AI1_SPEECH_LIVE", matches = "true")
+@EnabledIfEnvironmentVariable(named = "YUDAO_AI_SPEECH_LIVE", matches = "true")
 public class AiSpeechLiveSmokeTests {
 
+    /**
+     * 短文本：同步合成的平台使用
+     */
     private static final String SHORT_TEXT = "你好，这是芋道语音合成的接入测试。";
     /**
      * 腾讯云长文本：超过 150 字，验证原生异步任务不在客户端切分
